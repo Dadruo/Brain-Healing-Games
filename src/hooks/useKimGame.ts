@@ -1,3 +1,4 @@
+import { markPlayedToday } from '../hub/streak';
 import { useEffect, useReducer, useState } from 'react';
 import {
   CURTAIN_MS,
@@ -283,7 +284,9 @@ export function useKimGame() {
   // Persist the run to the leaderboard after every round (idempotent upsert by run id).
   const { phase, lastResult, run, player, difficulty } = state;
   useEffect(() => {
-    if (phase !== 'results' || !lastResult || run.totalScore <= 0) return;
+    if (phase !== 'results' || !lastResult) return;
+    markPlayedToday();
+    if (run.totalScore <= 0) return;
     setLeaderboard(
       storage.upsertLeaderboardEntry({
         id: run.runId,

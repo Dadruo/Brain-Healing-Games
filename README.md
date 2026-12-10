@@ -1,3 +1,22 @@
+# Brain Healing Games
+
+Krátké hry na trénink mozku s osobními rekordy, sérií dní a online žebříčkem.
+Web: React + TypeScript + Tailwind (Vite), hostovaný na GitHub Pages.
+Online žebříček: Google Sheets přes Google Apps Script – **návod k nasazení v [docs/NASAZENI.md](docs/NASAZENI.md)**.
+
+| Hra | Trasa | Žebříček |
+|---|---|---|
+| Číselný sprint – najdi 1 → N popořadě | `#/sprint` | online (pokud je nastaven `LEADERBOARD_URL`) + lokální |
+| Kim's Game – vizuální paměť | `#/kim` | lokální |
+
+### Barvy
+Tmavé modro-noční pozadí (méně únavy očí při delším hraní, klidný kontrast) a jediný teplý
+akcent (jantarová/zlatá) vyhrazený pro to, co se má hledat a pro odměny – teplé
+saturované barvy na tmavém pozadí přitahují pozornost nejrychleji. Červená jen pro chyby,
+zelená jen pro „vedeš“.
+
+---
+
 # Kim's Game — Visual Memory Trainer
 
 Offline-first memory game built with React + TypeScript + Tailwind CSS v4 (Vite).
