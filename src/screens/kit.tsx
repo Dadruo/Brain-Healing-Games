@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { currentLang, LangSwitch, useT } from '../core/i18n';
 
 export function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
@@ -17,6 +18,7 @@ export function Page({ children, className = '' }: { children: ReactNode; classN
 }
 
 export function TopBar({ user, back, onLogout }: { user: string; back?: string; onLogout?: () => void }) {
+  const t = useT();
   return (
     <header className="mb-5 flex items-center justify-between gap-3">
       {back ? (
@@ -24,7 +26,7 @@ export function TopBar({ user, back, onLogout }: { user: string; back?: string; 
           href={back}
           className="rounded-full bg-white/5 px-3 py-2 text-sm font-semibold text-slate-300 ring-1 ring-white/10 transition active:scale-95"
         >
-          ← Zpět
+          ← {t('Zpět', 'Back')}
         </a>
       ) : (
         <div className="text-lg font-black tracking-tight">
@@ -35,13 +37,14 @@ export function TopBar({ user, back, onLogout }: { user: string; back?: string; 
         <span className="max-w-[9rem] truncate rounded-full bg-white/5 px-3 py-2 text-sm font-semibold ring-1 ring-white/10">
           👤 {user}
         </span>
+        <LangSwitch />
         {onLogout && (
           <button
             type="button"
             onClick={onLogout}
             className="rounded-full px-3 py-2 text-xs font-semibold text-slate-400 transition hover:text-white active:scale-95"
           >
-            Odhlásit
+            {t('Odhlásit', 'Log out')}
           </button>
         )}
       </div>
@@ -102,4 +105,4 @@ export function Leaderboard({ title, rows, empty }: { title: string; rows: LbRow
   );
 }
 
-export const fmt = (n: number) => Math.round(n).toLocaleString('cs-CZ');
+export const fmt = (n: number) => Math.round(n).toLocaleString(currentLang === 'cs' ? 'cs-CZ' : 'en-US');

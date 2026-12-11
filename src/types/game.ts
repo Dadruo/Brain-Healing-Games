@@ -1,3 +1,4 @@
+import type { Text } from '../core/i18n';
 // ─────────────────────────────────────────────────────────────
 // Core domain types for Kim's Game
 // ─────────────────────────────────────────────────────────────
@@ -37,9 +38,9 @@ export interface Item {
 }
 
 export interface DifficultyConfig {
-  label: string;
-  tagline: string;
-  recallLabel: string;
+  label: Text;
+  tagline: Text;
+  recallLabel: Text;
   icon: string;
   /** Tailwind gradient stops used for badges/accents. */
   accent: string;
@@ -66,7 +67,7 @@ export type AddAnswerResult =
 
 export interface ScoreBreakdown {
   base: number;
-  timePenalty: number;
+  speedBonus: number;
   total: number;
 }
 

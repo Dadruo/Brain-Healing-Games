@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from 'react';
+import { useT } from '../../core/i18n';
 import { scoreFromError, type TaskResult, type TaskSpec } from './levels';
 
 type Props<K extends TaskSpec['kind']> = {
@@ -11,6 +12,7 @@ function Title({ children }: { children: ReactNode }) {
 }
 
 function NextButton({ onClick }: { onClick: () => void }) {
+  const t = useT();
   return (
     <button
       type="button"
@@ -18,7 +20,7 @@ function NextButton({ onClick }: { onClick: () => void }) {
       autoFocus
       className="mx-auto mt-4 w-full max-w-xs rounded-2xl bg-linear-to-r from-amber-400 to-orange-500 py-4 text-lg font-black text-slate-950 shadow-lg active:scale-[0.97]"
     >
-      Další →
+      {t('Další →', 'Next →')}
     </button>
   );
 }
@@ -60,6 +62,8 @@ export function DotsTask({ spec, onResult }: Props<'dots'>) {
   const [value, setValue] = useState('');
   const dots = useMemo(() => placeDots(spec.count), [spec]);
   const result = useRef<TaskResult | null>(null);
+  const answerAt = useRef(0);
+  const t = useT();
 
   useEffect(() => {
     if (phase === 'ready') {
@@ -67,7 +71,10 @@ export function DotsTask({ spec, onResult }: Props<'dots'>) {
       return () => window.clearTimeout(id);
     }
     if (phase === 'flash') {
-      const id = window.setTimeout(() => setPhase('answer'), spec.flashMs);
+      const id = window.setTimeout(() => {
+        answerAt.current = performance.now();
+        setPhase('answer');
+      }, spec.flashMs);
       return () => window.clearTimeout(id);
     }
   }, [phase, spec.flashMs]);
@@ -78,7 +85,8 @@ export function DotsTask({ spec, onResult }: Props<'dots'>) {
     const err = Math.abs(a - spec.count);
     result.current = {
       score: Math.max(0, Math.round(100 - (err / spec.count) * 300)),
-      detail: err === 0 ? `Přesně ${spec.count}!` : `Bylo jich ${spec.count}, ty: ${a}`,
+      detail: err === 0 ? t(`Přesně ${spec.count}!`, `Exactly ${spec.count}!`) : t(`Bylo jich ${spec.count}, ty: ${a}`, `There were ${spec.count}, you: ${a}`),
+      ms: performance.now() - answerAt.current,
     };
     setPhase('done');
   };
@@ -103,10 +111,10 @@ export function DotsTask({ spec, onResult }: Props<'dots'>) {
 
   return (
     <div className="flex flex-1 flex-col">
-      <Title>Kolik teček uvidíš?</Title>
-      <p className="text-center text-sm text-slate-400">Bliknou jen na {(spec.flashMs / 1000).toFixed(2)} s</p>
+      <Title>{t('Kolik teček uvidíš?', 'How many dots will you see?')}</Title>
+      <p className="text-center text-sm text-slate-400">{t('Bliknou jen na', 'They flash for only')} {(spec.flashMs / 1000).toFixed(2)} s</p>
       <div className="relative mx-auto mt-3 aspect-square w-[min(100%,calc(100dvh-420px))] min-w-[180px] rounded-3xl bg-white/[0.03] ring-1 ring-white/10">
-        {phase === 'ready' && <div className="absolute inset-0 grid place-items-center text-xl font-bold text-slate-400 animate-pulse">Připrav se…</div>}
+        {phase === 'ready' && <div className="absolute inset-0 grid place-items-center text-xl font-bold text-slate-400 animate-pulse">{t('Připrav se…', 'Get ready…')}</div>}
         {(phase === 'flash' || phase === 'done') && (
           <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full">
             {dots.map((d, i) => (
@@ -155,6 +163,8 @@ export function AngleTask({ spec, onResult }: Props<'angle'>) {
   const [dragging, setDragging] = useState(false);
   const [result, setResult] = useState<TaskResult | null>(null);
   const svg = useRef<SVGSVGElement>(null);
+  const shownAt = useRef(performance.now());
+  const t = useT();
 
   const update = (e: RPointerEvent<SVGSVGElement>) => {
     const p = rel(e, svg.current!);
@@ -168,7 +178,14 @@ export function AngleTask({ spec, onResult }: Props<'angle'>) {
     setDragging(false);
     const diff = Math.abs(angle - spec.target) % 360;
     const err = Math.min(diff, 360 - diff);
-    setResult({ score: scoreFromError(err, spec.k), detail: `Odchylka ${err.toFixed(1)}° (cíl ${spec.target}°, ty ${Math.round(angle)}°)` });
+    setResult({
+      score: scoreFromError(err, spec.k),
+      detail: t(
+        `Odchylka ${err.toFixed(1)}° (cíl ${spec.target}°, ty ${Math.round(angle)}°)`,
+        `Off by ${err.toFixed(1)}° (target ${spec.target}°, you ${Math.round(angle)}°)`,
+      ),
+      ms: performance.now() - shownAt.current,
+    });
   };
 
   const arm = polar(angle, 38);
@@ -176,9 +193,9 @@ export function AngleTask({ spec, onResult }: Props<'angle'>) {
   return (
     <div className="flex flex-1 flex-col">
       <Title>
-        Nastav úhel <span className="text-amber-400">{spec.target}°</span>
+        {t('Nastav úhel', 'Set the angle')} <span className="text-amber-400">{spec.target}°</span>
       </Title>
-      <p className="text-center text-sm text-slate-400">proti směru hodinek od vodorovné čáry · táhni a pusť</p>
+      <p className="text-center text-sm text-slate-400">{t('proti směru hodinek od vodorovné čáry · táhni a pusť', 'counter-clockwise from the horizontal line · drag and release')}</p>
       <svg
         ref={svg}
         viewBox="0 0 100 100"
@@ -220,6 +237,8 @@ export function SplitTask({ spec, onResult }: Props<'split'>) {
   const [dragging, setDragging] = useState(false);
   const [result, setResult] = useState<TaskResult | null>(null);
   const area = useRef<HTMLDivElement>(null);
+  const shownAt = useRef(performance.now());
+  const tr = useT();
   const X0 = 6;
   const X1 = 94;
 
@@ -234,7 +253,11 @@ export function SplitTask({ spec, onResult }: Props<'split'>) {
     setDragging(false);
     const fromEnd = spec.fromRight ? 100 - pos : pos;
     const err = Math.abs(fromEnd - spec.percent);
-    setResult({ score: scoreFromError(err, spec.k), detail: `Odchylka ${err.toFixed(1)} % (ty ${fromEnd.toFixed(1)} %)` });
+    setResult({
+      score: scoreFromError(err, spec.k),
+      detail: tr(`Odchylka ${err.toFixed(1)} % (ty ${fromEnd.toFixed(1)} %)`, `Off by ${err.toFixed(1)} % (you ${fromEnd.toFixed(1)} %)`),
+      ms: performance.now() - shownAt.current,
+    });
   };
 
   const toX = (t: number) => X0 + (t / 100) * (X1 - X0);
@@ -244,9 +267,10 @@ export function SplitTask({ spec, onResult }: Props<'split'>) {
   return (
     <div className="flex flex-1 flex-col">
       <Title>
-        Označ <span className="text-amber-400">{spec.percent} %</span> od {spec.fromRight ? 'pravého' : 'levého'} konce
+        {tr('Označ', 'Mark')} <span className="text-amber-400">{spec.percent} %</span>{' '}
+        {spec.fromRight ? tr('od pravého konce', 'from the right end') : tr('od levého konce', 'from the left end')}
       </Title>
-      <p className="text-center text-sm text-slate-400">přitiskni, posuň, pusť</p>
+      <p className="text-center text-sm text-slate-400">{tr('přitiskni, posuň, pusť', 'press, slide, release')}</p>
       <div
         ref={area}
         className="relative mt-6 h-40 w-full touch-none"
@@ -268,7 +292,7 @@ export function SplitTask({ spec, onResult }: Props<'split'>) {
           className="absolute -translate-y-1/2 text-xs font-bold text-amber-400"
           style={{ left: `${spec.fromRight ? X1 : X0}%`, top: '25%', transform: 'translate(-50%,-50%)' }}
         >
-          ▼ odsud
+          ▼ {tr('odsud', 'start')}
         </div>
         {pos !== null && (
           <>

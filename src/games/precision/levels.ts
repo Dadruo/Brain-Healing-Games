@@ -6,7 +6,13 @@ export type TaskSpec =
 export interface TaskResult {
   score: number; // 0‥100
   detail: string;
+  /** Time from when the task became answerable to the answer. */
+  ms: number;
 }
+
+/** Answer faster than this for a speed bonus (max SPEED_MAX per task). */
+export const TARGET_MS: Record<TaskSpec['kind'], number> = { dots: 5000, angle: 6000, split: 5000 };
+export const SPEED_MAX = 25;
 
 const rnd = (lo: number, hi: number) => lo + Math.floor(Math.random() * (hi - lo + 1));
 

@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { GameId } from '../core/games';
-import { personalBest, saveRun } from '../core/scores';
+import { useT } from '../core/i18n';
+import { OnlineRun, personalBest, saveRun } from '../core/scores';
 import { markPlayedToday } from '../core/streak';
 import { fmt } from '../screens/kit';
+
+/**
+ * Speed bonus: the full `max` when solved instantly, falling linearly to 0
+ * at the target time. Nothing when slower than the target.
+ */
+export const speedBonus = (elapsedMs: number, targetMs: number, max: number) =>
+  Math.round(max * Math.max(0, Math.min(1, 1 - elapsedMs / targetMs)));
 
 export const multiplier = (level: number) => Math.round((1 + 0.15 * (level - 1)) * 100) / 100;
 
@@ -19,6 +27,12 @@ export function useRun(game: GameId, user: string, startLives = 3) {
   const saved = useRef(false);
   const live = useRef({ score, level });
   live.current = { score, level };
+
+  // Online: one server run per attempt; report the score after every change.
+  const [online] = useState(() => new OnlineRun(game));
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => online.begin(), [online, attempt]);
+  useEffect(() => online.report(score, level), [online, score, level]);
 
   const save = useCallback(() => {
     const { score: s, level: l } = live.current;
@@ -58,14 +72,16 @@ export function useRun(game: GameId, user: string, startLives = 3) {
       setLevel(1);
       setLives(startLives);
       setOver(false);
+      setAttempt((a) => a + 1);
     },
     save,
   };
 }
 
 export function Hearts({ lives, max }: { lives: number; max: number }) {
+  const t = useT();
   return (
-    <span className="rounded-full bg-white/5 px-3 py-1.5 text-sm ring-1 ring-white/10" aria-label={`Životy: ${lives}`}>
+    <span className="rounded-full bg-white/5 px-3 py-1.5 text-sm ring-1 ring-white/10" aria-label={`${t('Životy', 'Lives')}: ${lives}`}>
       {Array.from({ length: max }, (_, i) => (i < lives ? '❤️' : '🖤')).join('')}
     </span>
   );
@@ -95,6 +111,7 @@ export function LevelIntro({
   lines: ReactNode[];
   onStart: () => void;
 }) {
+  const t = useT();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center animate-fade-up">
       <div className="text-sm font-bold uppercase tracking-widest text-slate-400">Level {level}</div>
@@ -103,9 +120,9 @@ export function LevelIntro({
         {lines.map((l, i) => (
           <li key={i}>{l}</li>
         ))}
-        <li>✖ body ×{multiplier(level)}</li>
+        <li>✖ {t('body', 'points')} ×{multiplier(level)}</li>
       </ul>
-      <ActionButton onClick={onStart}>{level === 1 ? 'Start' : 'Pokračovat'}</ActionButton>
+      <ActionButton onClick={onStart}>{level === 1 ? 'Start' : t('Pokračovat', 'Continue')}</ActionButton>
     </div>
   );
 }
@@ -125,10 +142,11 @@ export function LevelResult({
   gained: number;
   onNext: () => void;
 }) {
+  const t = useT();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center animate-fade-up">
       <div className={`text-3xl font-black ${passed ? 'text-emerald-400' : 'text-rose-400'}`}>
-        {passed ? `Level ${level} ✓` : livesLeft > 1 ? 'Ztrácíš život 💔' : 'Poslední život pryč 💔'}
+        {passed ? `Level ${level} ✓` : livesLeft > 1 ? t('Ztrácíš život 💔', 'You lose a life 💔') : t('Poslední život pryč 💔', 'Last life gone 💔')}
       </div>
       <div className="w-full max-w-xs space-y-1 rounded-2xl bg-white/5 p-4 text-sm tabular-nums ring-1 ring-white/10">
         {rows.map(([k, v]) => (
@@ -138,11 +156,11 @@ export function LevelResult({
           </div>
         ))}
         <div className="flex justify-between border-t border-white/10 pt-1 text-base font-black text-amber-300">
-          <span>Body ×{multiplier(level)}</span>
+          <span>{t('Body', 'Points')} ×{multiplier(level)}</span>
           <span>+{fmt(gained)}</span>
         </div>
       </div>
-      <ActionButton onClick={onNext}>{passed ? 'Další level →' : livesLeft > 1 ? 'Zkusit znovu' : 'Výsledek'}</ActionButton>
+      <ActionButton onClick={onNext}>{passed ? t('Další level →', 'Next level →') : livesLeft > 1 ? t('Zkusit znovu', 'Try again') : t('Výsledek', 'Result')}</ActionButton>
     </div>
   );
 }

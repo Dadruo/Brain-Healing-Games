@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { href } from '../router';
 import { fmt } from '../screens/kit';
 import type { GameId } from '../core/games';
+import { useT } from '../core/i18n';
 
 /** Full-height, non-scrolling play surface sized for phones. */
 export function PlaySurface({ children }: { children: ReactNode }) {
@@ -35,13 +36,14 @@ export function HUD({
   extra?: ReactNode;
   onQuit: () => void;
 }) {
+  const t = useT();
   return (
     <div className="flex items-center justify-between gap-2">
       <a
         href={href.game(game)}
         onClick={onQuit}
         className="rounded-full bg-white/5 px-3 py-2 text-sm font-semibold text-slate-300 ring-1 ring-white/10 active:scale-95"
-        aria-label="Ukončit hru"
+        aria-label={t('Ukončit hru', 'Quit game')}
       >
         ✕
       </a>
@@ -74,19 +76,20 @@ export function GameOver({
   children?: ReactNode;
 }) {
   const record = score > 0 && (previousBest === null || score > previousBest);
+  const t = useT();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center animate-fade-up">
       <div className="text-lg font-bold text-slate-300">{title}</div>
       {record && (
-        <div className="rounded-full bg-amber-400 px-4 py-1 text-sm font-black text-slate-950 animate-pop-in">🏆 Nový osobní rekord!</div>
+        <div className="rounded-full bg-amber-400 px-4 py-1 text-sm font-black text-slate-950 animate-pop-in">{t('🏆 Nový osobní rekord!', '🏆 New personal best!')}</div>
       )}
       <div>
         <div className="text-6xl font-black tabular-nums text-white">{fmt(score)}</div>
         <div className="mt-1 text-slate-400">
-          bodů · došel jsi do levelu <span className="font-bold text-amber-400">{level}</span>
+          {t('bodů · došel jsi do levelu', 'points · you reached level')} <span className="font-bold text-amber-400">{level}</span>
         </div>
         {!record && previousBest !== null && (
-          <div className="mt-1 text-sm text-slate-500">Tvůj rekord: {fmt(previousBest)}</div>
+          <div className="mt-1 text-sm text-slate-500">{t('Tvůj rekord', 'Your best')}: {fmt(previousBest)}</div>
         )}
       </div>
       {children}
@@ -97,13 +100,13 @@ export function GameOver({
           autoFocus
           className="rounded-2xl bg-linear-to-r from-amber-400 to-orange-500 py-4 text-lg font-black text-slate-950 shadow-lg shadow-amber-900/40 active:scale-[0.97]"
         >
-          Hrát znovu
+          {t('Hrát znovu', 'Play again')}
         </button>
         <a href={href.game(game)} className="rounded-2xl bg-white/10 py-3 font-semibold text-white ring-1 ring-white/15 active:scale-[0.97]">
-          Žebříček
+          {t('Žebříček', 'Leaderboard')}
         </a>
         <a href={href.home} className="py-2 text-sm font-semibold text-slate-400">
-          Hlavní stránka
+          {t('Hlavní stránka', 'Home')}
         </a>
       </div>
     </div>
