@@ -31,6 +31,15 @@ export function GameDetail({ game, user }: { game: GameMeta; user: string }) {
         ))}
       </ul>
 
+      {game.science && (
+        <p className="mt-4 rounded-2xl bg-white/[0.03] p-3 text-xs leading-relaxed text-slate-400 ring-1 ring-white/10">
+          🔬 {game.science.text}{' '}
+          <a href={game.science.url} target="_blank" rel="noopener noreferrer" className="font-semibold text-amber-300 underline-offset-2 hover:underline">
+            Zdroj
+          </a>
+        </p>
+      )}
+
       <div className="mt-5 flex-1">
         <Leaderboard
           title="Žebříček hry"
