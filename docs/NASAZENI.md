@@ -1,5 +1,8 @@
 # Nasazení online žebříčku (Google Sheets + Apps Script)
 
+> ⚠️ **Odloženo.** Hry se teď ukládají jen lokálně. Skript v `apps-script/` je první verze pro starou hru
+> a před nasazením ho upravíme pro účty a nové hry. Tento návod pak aktualizujeme.
+
 Web běží na GitHub Pages a **nemá žádné klíče**. Mezi webem a tabulkou stojí
 Google Apps Script, který běží pod tvým účtem, každý výsledek kontroluje a teprve
 pak ho zapíše. Tabulka zůstává soukromá. Celé to zabere asi 10 minut.

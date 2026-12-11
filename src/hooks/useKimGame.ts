@@ -1,4 +1,4 @@
-import { markPlayedToday } from '../hub/streak';
+import { markPlayedToday } from '../core/streak';
 import { useEffect, useReducer, useState } from 'react';
 import {
   CURTAIN_MS,

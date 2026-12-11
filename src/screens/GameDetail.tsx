@@ -1,0 +1,63 @@
+import { useMemo } from 'react';
+import type { GameMeta } from '../core/games';
+import { gameBoard } from '../core/scores';
+import { href } from '../router';
+import { fmt, Leaderboard, Page, TopBar } from './kit';
+
+export function GameDetail({ game, user }: { game: GameMeta; user: string }) {
+  const board = useMemo(() => gameBoard(game.id), [game.id]);
+  const mine = board.findIndex((r) => r.user === user);
+
+  return (
+    <Page className="flex min-h-dvh flex-col">
+      <TopBar user={user} back={href.home} />
+
+      <div className="flex items-center gap-4">
+        <div className={`emoji grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-linear-to-br text-4xl shadow-lg ${game.accent}`}>
+          {game.emoji}
+        </div>
+        <div>
+          <h1 className="text-2xl font-black">{game.title}</h1>
+          <div className="text-sm font-semibold text-amber-300/80">{game.skill}</div>
+        </div>
+      </div>
+
+      <ul className="mt-4 space-y-1.5 text-sm text-slate-300">
+        {game.how.map((h) => (
+          <li key={h} className="flex gap-2">
+            <span className="text-amber-400">•</span>
+            {h}
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-5 flex-1">
+        <Leaderboard
+          title="Žebříček hry"
+          empty="Zatím prázdno. Buď první!"
+          rows={board.slice(0, 20).map((r) => ({
+            key: r.user,
+            name: r.user,
+            value: fmt(r.score),
+            sub: `level ${r.level}`,
+            me: r.user === user,
+          }))}
+        />
+        {mine >= 20 && (
+          <p className="mt-2 text-center text-sm text-slate-400">
+            Ty jsi #{mine + 1} s {fmt(board[mine].score)} body.
+          </p>
+        )}
+      </div>
+
+      <div className="sticky bottom-0 -mx-4 mt-6 bg-linear-to-t from-[#070b1a] via-[#070b1a] to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-6">
+        <a
+          href={href.play(game.id)}
+          className="block rounded-2xl bg-linear-to-r from-amber-400 to-orange-500 py-4 text-center text-xl font-black text-slate-950 shadow-lg shadow-amber-900/40 transition active:scale-[0.97]"
+        >
+          ▶ Hrát
+        </a>
+      </div>
+    </Page>
+  );
+}
