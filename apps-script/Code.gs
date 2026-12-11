@@ -1,42 +1,46 @@
 /**
- * Brain Healing Games – leaderboard API (Google Apps Script web app).
+ * Brain Healing Games – server (Google Apps Script web app) · v2
  *
- * Vlož do Apps Scriptu, který je VÁZANÝ na tvůj Google Sheet
- * (Rozšíření → Apps Script). Nasazení viz docs/NASAZENI.md.
+ * Vlož do Apps Scriptu VÁZANÉHO na tvou Google tabulku (Rozšíření → Apps Script).
+ * Nasazení: docs/NASAZENI.md
+ *
+ * Co dělá:
+ *  - účty: registrace / přihlášení, hesla jen jako solený hash, ochrana proti hádání hesel
+ *  - přihlášení vrací podepsaný token (HMAC), žádná hesla se neposílají znovu
+ *  - výsledky všech her, kontrola věrohodnosti (čas běhu, maximální body na level)
+ *  - žebříčky: každá hra + celkový (součet nejlepších výsledků)
  *
  * Bezpečnost:
- *  - Sheet zůstává soukromý. Číst/zapisovat do něj může jen tento skript,
- *    který běží pod tvým účtem. Web nemá žádné klíče.
- *  - Každá hra potřebuje jednorázový token vydaný serverem. Server si pamatuje,
- *    kdy token vydal, a odmítne čas, který je rychlejší, než skutečně uběhl.
- *  - Mezičasy (splits) musí být lidsky možné.
- *  - Přezdívky jsou přísně filtrované (žádné vzorce do tabulky, žádné HTML).
- *  - Globální limit počtu požadavků za minutu.
- *  - Ukládá se jen: datum, přezdívka, skóre, čas, počet chyb. Žádné osobní údaje.
+ *  - Tabulka zůstává soukromá; zapisuje do ní jen tento skript pod tvým účtem.
+ *  - Prohlížeč heslo nejdřív sám „protáhne“ (PBKDF2, 150 000 iterací) a posílá jen výsledek.
+ *    Server ho pak ještě osolí náhodnou solí a zahashuje s tajným klíčem (pepper),
+ *    který je jen ve Vlastnostech skriptu, ne v tabulce.
+ *  - Po 5 špatných pokusech je účet na 15 minut zamčený.
+ *  - Jména jsou přísně filtrovaná (žádné vzorce do tabulky, žádné HTML).
+ *  - Globální limity požadavků za minutu.
  */
 
 var CFG = {
-  GAMES: {
-    sprint: { '25': { n: 25 }, '40': { n: 40 }, '60': { n: 60 } },
-  },
-  COUNTDOWN_MS: 3000,          // musí odpovídat COUNTDOWN_MS na webu
-  ERROR_PENALTY_MS: 1000,      // musí odpovídat ERROR_PENALTY_MS na webu
-  SLACK_MS: 4000,              // tolerance na zpoždění sítě
-  MIN_GAP_MS: 90,              // nejkratší lidsky možný čas mezi dvěma klepnutími
-  MIN_FIRST_MS: 150,           // první klepnutí nejdřív po 150 ms
-  MAX_TIME_MS: 30 * 60 * 1000,
-  MAX_ERRORS: 999,
-  TOKEN_TTL_S: 30 * 60,
-  RATE: { start: 300, submit: 150, top: 600 }, // požadavků za minutu (celkem)
+  GAMES: ['ring', 'flash', 'nback', 'corsi', 'stroop', 'precision', 'kim'],
+  // Nejkratší možná doba na jeden level (s) a strop bodů na level – hrubá kontrola proti podvodům.
+  MIN_SEC_PER_LEVEL: { ring: 4, flash: 8, nback: 30, corsi: 3, stroop: 6, precision: 6, kim: 8 },
+  MAX_POINTS_PER_LEVEL: 3000,
+  MAX_LEVEL: 500,
+  TOKEN_TTL_S: 30 * 24 * 3600, // přihlášení platí 30 dní
+  RUN_TTL_S: 6 * 3600,
+  LOGIN_FAILS: 5,
+  LOCK_S: 15 * 60,
+  RATE: { register: 30, login: 120, run: 600, submit: 600, boards: 1200 }, // za minutu, celkem
   TOP_N: 20,
-  TOP_CACHE_S: 20,
-  MAX_BODY: 8000,
+  BOARDS_CACHE_S: 20,
+  MAX_BODY: 4000,
 };
 
-var NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N} _.\-]{1,19}$/u;
+var NAME_RE = /^[\p{L}\p{N}][\p{L}\p{N}_.\-]{2,19}$/u;
+var PREHASH_RE = /^[A-Za-z0-9+\/]{43}=$/; // 32 B v base64 (výstup PBKDF2 z prohlížeče)
 
 function doGet() {
-  return json_({ ok: true, service: 'brain-healing-games' });
+  return json_({ ok: true, service: 'brain-healing-games', version: 2 });
 }
 
 function doPost(e) {
@@ -45,157 +49,245 @@ function doPost(e) {
     if (!body || body.length > CFG.MAX_BODY) return json_({ ok: false, error: 'bad_request' });
     var req = JSON.parse(body);
     if (!req || typeof req !== 'object') return json_({ ok: false, error: 'bad_request' });
-
-    switch (req.action) {
-      case 'start':
-        return json_(start_(req));
-      case 'submit':
-        return json_(submit_(req));
-      case 'top':
-        return json_(top_(req));
-      default:
-        return json_({ ok: false, error: 'bad_action' });
-    }
+    var handler = {
+      register: register_,
+      login: login_,
+      run: startRun_,
+      submit: submit_,
+      boards: boards_,
+    }[req.action];
+    if (!handler) return json_({ ok: false, error: 'bad_action' });
+    if (!rateOk_(req.action)) return json_({ ok: false, error: 'busy' });
+    return json_(handler(req));
   } catch (err) {
     console.error(err);
     return json_({ ok: false, error: 'server' });
   }
 }
 
-// ── actions ──────────────────────────────────────────────────
+// ── účty ─────────────────────────────────────────────────────
 
-function start_(req) {
-  if (!modeCfg_(req.game, req.mode)) return { ok: false, error: 'bad_game' };
-  if (!rateOk_('start')) return { ok: false, error: 'busy' };
-  var token = Utilities.getUuid();
-  CacheService.getScriptCache().put(
-    'tok:' + token,
-    JSON.stringify({ g: req.game, m: req.mode, t: Date.now() }),
-    CFG.TOKEN_TTL_S
-  );
-  return { ok: true, token: token };
+function register_(req) {
+  var name = cleanName_(req.name);
+  if (!name) return { ok: false, error: 'bad_name' };
+  if (typeof req.key !== 'string' || !PREHASH_RE.test(req.key)) return { ok: false, error: 'bad_request' };
+
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok: false, error: 'busy' };
+  try {
+    if (findUser_(name)) return { ok: false, error: 'taken' };
+    var salt = b64_(randomBytes_(16));
+    sheet_('users', ['jmeno', 'jmeno_mala', 'sul', 'hash', 'vytvoreno']).appendRow([
+      name,
+      name.toLowerCase(),
+      salt,
+      hashKey_(req.key, salt),
+      new Date(),
+    ]);
+  } finally {
+    lock.releaseLock();
+  }
+  return { ok: true, name: name, token: makeToken_(name) };
 }
 
+function login_(req) {
+  var name = cleanName_(req.name);
+  if (!name || typeof req.key !== 'string' || !PREHASH_RE.test(req.key)) return { ok: false, error: 'wrong' };
+  var cache = CacheService.getScriptCache();
+  var failKey = 'fail:' + name.toLowerCase();
+  var fails = Number(cache.get(failKey) || 0);
+  if (fails >= CFG.LOGIN_FAILS) return { ok: false, error: 'locked' };
+
+  var user = findUser_(name);
+  if (!user || !safeEqual_(hashKey_(req.key, user.salt), user.hash)) {
+    cache.put(failKey, String(fails + 1), CFG.LOCK_S);
+    return { ok: false, error: 'wrong' };
+  }
+  cache.remove(failKey);
+  return { ok: true, name: user.name, token: makeToken_(user.name) };
+}
+
+// ── hry ──────────────────────────────────────────────────────
+
+/** Začátek hry: server si zapamatuje čas. */
+function startRun_(req) {
+  var name = checkToken_(req.token);
+  if (!name) return { ok: false, error: 'auth' };
+  if (CFG.GAMES.indexOf(req.game) < 0) return { ok: false, error: 'bad_game' };
+  var runId = Utilities.getUuid();
+  CacheService.getScriptCache().put(
+    'run:' + runId,
+    JSON.stringify({ n: name, g: req.game, t: Date.now(), row: 0 }),
+    CFG.RUN_TTL_S
+  );
+  return { ok: true, runId: runId };
+}
+
+/** Uložení výsledku. Stejný běh lze odeslat víckrát (po každém kole) – drží se nejlepší. */
 function submit_(req) {
-  if (!rateOk_('submit')) return { ok: false, error: 'busy' };
-  if (typeof req.token !== 'string' || !/^[0-9a-f-]{36}$/i.test(req.token)) return { ok: false, error: 'bad_token' };
+  var name = checkToken_(req.token);
+  if (!name) return { ok: false, error: 'auth' };
+  if (typeof req.runId !== 'string' || !/^[0-9a-f-]{36}$/i.test(req.runId)) return { ok: false, error: 'bad_run' };
+  var score = req.score, level = req.level;
+  if (!isInt_(score) || score < 0 || !isInt_(level) || level < 1 || level > CFG.MAX_LEVEL) {
+    return { ok: false, error: 'bad_score' };
+  }
 
   var cache = CacheService.getScriptCache();
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return { ok: false, error: 'busy' };
   try {
-    var raw = cache.get('tok:' + req.token);
+    var raw = cache.get('run:' + req.runId);
     if (!raw) return { ok: false, error: 'expired' };
-    cache.remove('tok:' + req.token); // jednorázový
-    var tok = JSON.parse(raw);
-    var mc = modeCfg_(tok.g, tok.m);
-    if (!mc) return { ok: false, error: 'bad_game' };
+    var run = JSON.parse(raw);
+    if (run.n !== name) return { ok: false, error: 'auth' };
 
-    var name = cleanName_(req.name);
-    if (!name) return { ok: false, error: 'bad_name' };
+    var seconds = (Date.now() - run.t) / 1000;
+    // Hotové levely (u posledního levelu se mohl run ukončit i neúspěchem).
+    var cleared = Math.max(0, level - 1);
+    if (seconds + 2 < cleared * CFG.MIN_SEC_PER_LEVEL[run.g]) return { ok: false, error: 'too_fast' };
+    if (score > level * CFG.MAX_POINTS_PER_LEVEL * (1 + 0.15 * level)) return { ok: false, error: 'too_high' };
 
-    var timeMs = req.timeMs, errors = req.errors, splits = req.splits;
-    if (!isInt_(timeMs) || timeMs <= 0 || timeMs > CFG.MAX_TIME_MS) return { ok: false, error: 'bad_time' };
-    if (!isInt_(errors) || errors < 0 || errors > CFG.MAX_ERRORS) return { ok: false, error: 'bad_errors' };
-    if (!Array.isArray(splits) || splits.length !== mc.n) return { ok: false, error: 'bad_splits' };
-
-    var prev = 0;
-    for (var i = 0; i < splits.length; i++) {
-      var s = splits[i];
-      if (!isInt_(s)) return { ok: false, error: 'bad_splits' };
-      var minGap = i === 0 ? CFG.MIN_FIRST_MS : CFG.MIN_GAP_MS;
-      if (s - prev < minGap) return { ok: false, error: 'too_fast' };
-      prev = s;
+    var sh = sheet_('scores', ['datum', 'jmeno', 'hra', 'body', 'level', 'beh']);
+    if (run.row) {
+      var cur = Number(sh.getRange(run.row, 4).getValue());
+      if (score > cur) sh.getRange(run.row, 1, 1, 6).setValues([[new Date(), name, run.g, score, level, req.runId]]);
+    } else {
+      sh.appendRow([new Date(), name, run.g, score, level, req.runId]);
+      run.row = sh.getLastRow();
+      cache.put('run:' + req.runId, JSON.stringify(run), CFG.RUN_TTL_S);
     }
-    if (splits[splits.length - 1] !== timeMs) return { ok: false, error: 'bad_splits' };
-
-    // Hráč nemůže tvrdit, že hrál kratší dobu, než skutečně uběhla na serveru.
-    var serverPlayMs = Date.now() - tok.t - CFG.COUNTDOWN_MS;
-    if (timeMs < serverPlayMs - CFG.SLACK_MS) return { ok: false, error: 'time_mismatch' };
-    // …a ani delší, než bylo vůbec možné.
-    if (timeMs > Date.now() - tok.t + 10000) return { ok: false, error: 'time_mismatch' };
-
-    var score = timeMs + errors * CFG.ERROR_PENALTY_MS;
-    var sheet = sheet_(tok.g, tok.m);
-    sheet.appendRow([new Date(), name, score, timeMs, errors]);
-    cache.remove('top:' + tok.g + ':' + tok.m);
-
-    var bests = bests_(sheet);
-    var key = name.toLowerCase();
-    var mine = bests.filter(function (b) { return b.name.toLowerCase() === key; })[0];
-    var rank = bests.indexOf(mine) + 1;
-    return { ok: true, rank: rank, total: bests.length, personalBest: mine.score };
+    cache.remove('boards');
   } finally {
     lock.releaseLock();
   }
+  return { ok: true };
 }
 
-function top_(req) {
-  if (!modeCfg_(req.game, req.mode)) return { ok: false, error: 'bad_game' };
-  if (!rateOk_('top')) return { ok: false, error: 'busy' };
+/** Žebříčky všech her + celkový. Veřejné (jen jména a body). */
+function boards_() {
   var cache = CacheService.getScriptCache();
-  var key = 'top:' + req.game + ':' + req.mode;
-  var hit = cache.get(key);
-  if (hit) return { ok: true, entries: JSON.parse(hit) };
+  var hit = cache.get('boards');
+  if (hit) return JSON.parse(hit);
 
-  var entries = bests_(sheet_(req.game, req.mode))
-    .slice(0, CFG.TOP_N)
-    .map(function (b) {
-      return { name: b.name, score: b.score, errors: b.errors, date: b.date };
+  var sh = sheet_('scores', ['datum', 'jmeno', 'hra', 'body', 'level', 'beh']);
+  var last = sh.getLastRow();
+  var rows = last < 2 ? [] : sh.getRange(2, 1, last - 1, 5).getValues();
+  var best = {}; // game -> lowerName -> {user, score, level}
+  CFG.GAMES.forEach(function (g) { best[g] = {}; });
+  rows.forEach(function (r) {
+    var user = String(r[1]), game = String(r[2]), score = Number(r[3]), level = Number(r[4]);
+    if (!best[game] || !user || !isFinite(score)) return;
+    var k = user.toLowerCase();
+    if (!best[game][k] || score > best[game][k].score) best[game][k] = { user: user, score: score, level: level };
+  });
+
+  var games = {}, overall = {};
+  CFG.GAMES.forEach(function (g) {
+    var list = Object.keys(best[g]).map(function (k) { return best[g][k]; });
+    list.sort(function (a, b) { return b.score - a.score; });
+    games[g] = list.slice(0, 100);
+    list.forEach(function (b) {
+      var k = b.user.toLowerCase();
+      var o = overall[k] || (overall[k] = { user: b.user, total: 0, perGame: {} });
+      o.total += b.score;
+      o.perGame[g] = b.score;
     });
-  cache.put(key, JSON.stringify(entries), CFG.TOP_CACHE_S);
-  return { ok: true, entries: entries };
+  });
+  var overallList = Object.keys(overall).map(function (k) { return overall[k]; });
+  overallList.sort(function (a, b) { return b.total - a.total; });
+
+  var out = { ok: true, games: games, overall: overallList.slice(0, 100) };
+  var text = JSON.stringify(out);
+  if (text.length < 90000) cache.put('boards', text, CFG.BOARDS_CACHE_S);
+  return out;
 }
 
-// ── helpers ──────────────────────────────────────────────────
+// ── pomocné ──────────────────────────────────────────────────
 
-function modeCfg_(game, mode) {
-  var g = Object.prototype.hasOwnProperty.call(CFG.GAMES, game) ? CFG.GAMES[game] : null;
-  return g && Object.prototype.hasOwnProperty.call(g, mode) ? g[mode] : null;
+function secret_(key) {
+  var props = PropertiesService.getScriptProperties();
+  var v = props.getProperty(key);
+  if (!v) {
+    v = b64_(randomBytes_(32));
+    props.setProperty(key, v);
+  }
+  return v;
+}
+
+function randomBytes_(n) {
+  // Utilities.getUuid() používá kryptograficky bezpečný generátor; složíme z něj n bajtů.
+  var hex = '';
+  while (hex.length < n * 2) hex += Utilities.getUuid().replace(/-/g, '');
+  var out = [];
+  for (var i = 0; i < n; i++) out.push(parseInt(hex.substr(i * 2, 2), 16) - 128);
+  return out;
+}
+
+function b64_(bytes) {
+  return Utilities.base64Encode(bytes);
+}
+
+function hashKey_(key, salt) {
+  return b64_(Utilities.computeHmacSha256Signature(salt + ':' + key, secret_('PEPPER')));
+}
+
+function makeToken_(name) {
+  var exp = Math.floor(Date.now() / 1000) + CFG.TOKEN_TTL_S;
+  var payload = Utilities.base64EncodeWebSafe(name + '|' + exp, Utilities.Charset.UTF_8);
+  var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(payload, secret_('TOKEN_KEY')));
+  return payload + '.' + sig;
+}
+
+function checkToken_(token) {
+  if (typeof token !== 'string' || token.length > 300) return null;
+  var parts = token.split('.');
+  if (parts.length !== 2) return null;
+  var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(parts[0], secret_('TOKEN_KEY')));
+  if (!safeEqual_(sig, parts[1])) return null;
+  var data = Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString('UTF-8').split('|');
+  if (data.length !== 2 || Number(data[1]) < Date.now() / 1000) return null;
+  return data[0];
+}
+
+function safeEqual_(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function findUser_(name) {
+  var sh = sheet_('users', ['jmeno', 'jmeno_mala', 'sul', 'hash', 'vytvoreno']);
+  var last = sh.getLastRow();
+  if (last < 2) return null;
+  var hit = sh.getRange(2, 2, last - 1, 1).createTextFinder(name.toLowerCase()).matchEntireCell(true).findNext();
+  if (!hit) return null;
+  var r = sh.getRange(hit.getRow(), 1, 1, 4).getValues()[0];
+  return { name: String(r[0]), salt: String(r[2]), hash: String(r[3]) };
+}
+
+function cleanName_(v) {
+  if (typeof v !== 'string') return null;
+  var n = v.normalize('NFC').trim();
+  return NAME_RE.test(n) ? n : null;
 }
 
 function isInt_(v) {
   return typeof v === 'number' && isFinite(v) && Math.floor(v) === v;
 }
 
-function cleanName_(v) {
-  if (typeof v !== 'string') return null;
-  var n = v.normalize('NFC').trim().replace(/\s+/g, ' ');
-  return NAME_RE.test(n) ? n : null;
-}
-
-/** Jeden list na hru a režim, např. "sprint_40". */
-function sheet_(game, mode) {
+function sheet_(name, header) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var name = game + '_' + mode;
   var sh = ss.getSheetByName(name);
   if (!sh) {
     sh = ss.insertSheet(name);
-    sh.appendRow(['datum', 'prezdivka', 'skore_ms', 'cas_ms', 'chyby']);
+    sh.appendRow(header);
     sh.setFrozenRows(1);
-    sh.getRange('B:B').setNumberFormat('@'); // přezdívky vždy jako text
+    sh.getRange('B:B').setNumberFormat('@');
+    if (name === 'users') sh.getRange('A:D').setNumberFormat('@');
   }
   return sh;
-}
-
-/** Nejlepší výsledek každé přezdívky, seřazeno od nejlepšího. */
-function bests_(sheet) {
-  var last = sheet.getLastRow();
-  if (last < 2) return [];
-  var rows = sheet.getRange(2, 1, last - 1, 5).getValues();
-  var best = {};
-  rows.forEach(function (r) {
-    var name = String(r[1]);
-    var score = Number(r[2]);
-    if (!name || !isFinite(score)) return;
-    var k = name.toLowerCase();
-    if (!best[k] || score < best[k].score) {
-      best[k] = { name: name, score: score, errors: Number(r[4]) || 0, date: new Date(r[0]).toISOString() };
-    }
-  });
-  return Object.keys(best)
-    .map(function (k) { return best[k]; })
-    .sort(function (a, b) { return a.score - b.score; });
 }
 
 function rateOk_(kind) {

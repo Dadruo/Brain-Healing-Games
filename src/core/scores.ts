@@ -1,6 +1,10 @@
 // ─────────────────────────────────────────────────────────────
-// Scores – LOCAL ONLY for now. Will be replaced by the online API.
+// Scores: always kept locally (personal bests work offline) and, when the
+// online backend is configured, reported to it as well.
 // ─────────────────────────────────────────────────────────────
+import { useEffect, useState } from 'react';
+import { call, onlineEnabled } from '../online/api';
+import { sessionToken } from './auth';
 import { GAMES, type GameId } from './games';
 import { readJSON, writeJSON } from './storage';
 
@@ -78,4 +82,61 @@ export function overallBoard(): OverallRow[] {
 
 export function personalBest(game: GameId, user: string): BoardRow | null {
   return gameBoard(game).find((r) => r.user === user) ?? null;
+}
+
+// ── Online ──────────────────────────────────────────────────
+
+/**
+ * One online run: asks the server for a run id when the game starts and
+ * reports the score whenever it changes (the server keeps the best per run).
+ */
+export class OnlineRun {
+  private runId: Promise<string | null> | null = null;
+
+  constructor(private game: GameId) {}
+
+  begin(): void {
+    const token = sessionToken();
+    this.runId =
+      onlineEnabled && token
+        ? call<{ runId: string }>('run', { token, game: this.game }).then((r) => (r.ok ? r.runId : null))
+        : null;
+  }
+
+  report(score: number, level: number): void {
+    const token = sessionToken();
+    if (!this.runId || !token || score <= 0) return;
+    void this.runId.then((runId) => {
+      if (runId) void call('submit', { token, runId, score: Math.round(score), level: Math.max(1, Math.round(level)) });
+    });
+  }
+}
+
+export interface Boards {
+  overall: OverallRow[];
+  games: Partial<Record<GameId, BoardRow[]>>;
+}
+
+function localBoards(): Boards {
+  const games: Boards['games'] = {};
+  for (const g of GAMES) games[g.id] = gameBoard(g.id);
+  return { overall: overallBoard(), games };
+}
+
+/** Leaderboards: online when connected (with the local view while loading), local otherwise. */
+export function useBoards(): Boards & { online: boolean; loading: boolean } {
+  const [state, setState] = useState(() => ({ ...localBoards(), online: false, loading: onlineEnabled }));
+  useEffect(() => {
+    if (!onlineEnabled) return;
+    let alive = true;
+    void call<Boards>('boards').then((r) => {
+      if (!alive) return;
+      if (r.ok) setState({ overall: r.overall ?? [], games: r.games ?? {}, online: true, loading: false });
+      else setState((s) => ({ ...s, loading: false }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return state;
 }
