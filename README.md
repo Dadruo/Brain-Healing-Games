@@ -1,3 +1,28 @@
+# Brain Healing Games
+
+Krátké hry na trénink pozornosti a paměti: účty, nekonečné levely, body, celkový žebříček a žebříček každé hry.
+React + TypeScript + Tailwind (Vite), hostované na GitHub Pages. Navrženo hlavně pro telefony.
+
+> **Zatím bez databáze:** účty i výsledky se ukládají jen v prohlížeči (localStorage).
+> Hesla se ukládají jen jako solený hash PBKDF2-SHA256. Napojení na Google Sheets přijde později
+> (`src/core/auth.ts` a `src/core/scores.ts` jsou jediná místa, která se vymění).
+
+| Hra | Trasa | Co trénuje | Levely |
+|---|---|---|---|
+| Číselný kruh | `#/hraj/ring` | pozornost, zrakové vyhledávání | 1→10, +5 čísel za level (max 60), pak návnady, točení kruhů, natočená čísla, kratší limit |
+| Přesnost oka | `#/hraj/precision` | odhad počtu, úhlu a poměru | 3 úkoly za level, přísnější hodnocení, 3 životy |
+| Kim's Game | `#/hraj/kim` | krátkodobá vizuální paměť | přibývají předměty |
+
+**Body:** Číselný kruh = (čísla × 10 + 5 za každou zbylou sekundu + 50 bez chyby) × (1 + 0,15 × (level − 1)).
+Přesnost oka = součet bodů úkolů (0–100) × stejný násobič. Celkový žebříček = součet nejlepších výsledků hráče ze všech her.
+
+### Barvy
+Tmavě modré pozadí (méně únavy očí při delším hraní) a jediný teplý akcent (jantarová/zlatá) jen pro to,
+co se má hledat, a pro odměny. Červená = chyba / dochází čas, zelená = úspěch.
+
+---
+
+
 # Kim's Game — Visual Memory Trainer
 
 Offline-first memory game built with React + TypeScript + Tailwind CSS v4 (Vite).
