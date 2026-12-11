@@ -11,6 +11,10 @@ React + TypeScript + Tailwind (Vite), hostované na GitHub Pages. Navrženo hlav
 |---|---|---|---|
 | Číselný kruh | `#/hraj/ring` | pozornost, zrakové vyhledávání | 1→10, +5 čísel za level (max 60), pak návnady, točení kruhů, natočená čísla, kratší limit |
 | Přesnost oka | `#/hraj/precision` | odhad počtu, úhlu a poměru | 3 úkoly za level, přísnější hodnocení, 3 životy |
+| Bleskový pohled | `#/hraj/flash` | rychlost zpracování, periferní vidění (typ UFOV, studie ACTIVE) | kratší záblesk ×0,8 za level, rušivé trojúhelníky |
+| Ozvěna (N-zpět) | `#/hraj/nback` | pracovní paměť | N roste každé 3 levely, mezitím rychlejší tempo |
+| Světelné dlaždice | `#/hraj/corsi` | vizuálně-prostorová paměť (Corsi) | řada +1 za level, víc dlaždic, rychlejší |
+| Barevný zmatek | `#/hraj/stroop` | inhibiční kontrola (Stroop) | méně času, 6 barev, od L6 střídání pravidel |
 | Kim's Game | `#/hraj/kim` | krátkodobá vizuální paměť | přibývají předměty |
 
 **Body:** Číselný kruh = (čísla × 10 + 5 za každou zbylou sekundu + 50 bez chyby) × (1 + 0,15 × (level − 1)).

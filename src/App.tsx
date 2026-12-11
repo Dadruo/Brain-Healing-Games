@@ -2,7 +2,11 @@ import { useState } from 'react';
 import KimGameApp from './components/KimGameApp';
 import { currentUser, logout } from './core/auth';
 import { gameById } from './core/games';
+import { CorsiGame } from './games/corsi/CorsiGame';
+import { FlashGame } from './games/flash/FlashGame';
+import { NBackGame } from './games/nback/NBackGame';
 import { PrecisionGame } from './games/precision/PrecisionGame';
+import { StroopGame } from './games/stroop/StroopGame';
 import { RingGame } from './games/ring/RingGame';
 import { go, href, useRoute } from './router';
 import { AuthScreen } from './screens/AuthScreen';
@@ -29,6 +33,10 @@ export default function App() {
   if (route.name === 'play') {
     if (route.id === 'ring') return <RingGame user={user} />;
     if (route.id === 'precision') return <PrecisionGame user={user} />;
+    if (route.id === 'flash') return <FlashGame user={user} />;
+    if (route.id === 'nback') return <NBackGame user={user} />;
+    if (route.id === 'corsi') return <CorsiGame user={user} />;
+    if (route.id === 'stroop') return <StroopGame user={user} />;
     return <KimPlay user={user} />;
   }
 
