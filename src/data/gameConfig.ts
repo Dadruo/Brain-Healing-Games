@@ -7,9 +7,9 @@ import type { Difficulty, DifficultyConfig } from '../types/game';
  */
 export const DIFFICULTY_CONFIG: Record<Difficulty, DifficultyConfig> = {
   normal: {
-    label: 'Normal',
-    tagline: 'Visual recognition',
-    recallLabel: 'Pick them from a grid',
+    label: { cs: 'Normální', en: 'Normal' },
+    tagline: { cs: 'Poznávání', en: 'Visual recognition' },
+    recallLabel: { cs: 'Vybereš je z mřížky', en: 'Pick them from a grid' },
     icon: '👀',
     accent: 'from-emerald-400 to-cyan-500',
     startItems: 6,
@@ -20,9 +20,9 @@ export const DIFFICULTY_CONFIG: Record<Difficulty, DifficultyConfig> = {
     multiplier: 1,
   },
   hard: {
-    label: 'Hard',
-    tagline: 'Active recall',
-    recallLabel: 'Type the names — typos OK',
+    label: { cs: 'Těžká', en: 'Hard' },
+    tagline: { cs: 'Aktivní vybavování', en: 'Active recall' },
+    recallLabel: { cs: 'Napíšeš názvy, překlepy nevadí', en: 'Type the names — typos OK' },
     icon: '⚡',
     accent: 'from-rose-500 to-orange-500',
     startItems: 8,
@@ -40,7 +40,8 @@ export const READY_COUNTDOWN_MS = 3_000;
 export const CURTAIN_MS = 1_000;
 
 export const POINTS_PER_ITEM = 100;
-export const TIME_PENALTY_PER_SECOND = 3;
+/** Speed bonus: up to this share of the round's base points for an instant answer. */
+export const SPEED_BONUS_SHARE = 0.5;
 /** Minimum accuracy needed to unlock the next round. */
 export const PASS_THRESHOLD = 0.5;
 

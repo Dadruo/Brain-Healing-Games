@@ -1,10 +1,11 @@
 // ─────────────────────────────────────────────────────────────
-// Online leaderboard client (Google Apps Script web app).
+// Online backend client (Google Apps Script web app, apps-script/Code.gs).
 //
 // Security model:
-//  • The site holds NO secrets. The only config is the public /exec URL.
-//  • The Google Sheet is never exposed – only the Apps Script (running as
-//    the owner) can read/write it, and it validates every request.
+//  • The site holds NO secrets. The only config is the public /exec URL
+//    (VITE_LEADERBOARD_URL, set as a GitHub Actions variable).
+//  • The password never leaves the browser: we send a PBKDF2 stretch of it,
+//    which the server salts and hashes again with its own secret.
 //  • Requests use Content-Type text/plain so the browser sends a "simple"
 //    CORS request (Apps Script cannot answer preflight OPTIONS).
 // ─────────────────────────────────────────────────────────────
@@ -14,69 +15,38 @@ const API_URL = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(
 
 export const onlineEnabled = API_URL !== '';
 
-export interface OnlineEntry {
-  name: string;
-  score: number;
-  errors: number;
-  date: string;
-}
+const TIMEOUT_MS = 15_000;
 
-export type SubmitResult =
-  | { ok: true; rank: number; total: number; personalBest: number }
-  | { ok: false; error: string };
+export type ApiResult<T> = ({ ok: true } & T) | { ok: false; error: string };
 
-const TIMEOUT_MS = 10_000;
-
-async function call<T>(payload: Record<string, unknown>): Promise<T | null> {
-  if (!onlineEnabled) return null;
+export async function call<T>(action: string, payload: Record<string, unknown> = {}): Promise<ApiResult<T>> {
+  if (!onlineEnabled) return { ok: false, error: 'offline' };
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ action, ...payload }),
       redirect: 'follow',
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
       signal: ctrl.signal,
     });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
+    if (!res.ok) return { ok: false, error: 'network' };
+    const data = (await res.json()) as ApiResult<T>;
+    return data && typeof data === 'object' ? data : { ok: false, error: 'server' };
   } catch {
-    return null;
+    return { ok: false, error: 'network' };
   } finally {
     window.clearTimeout(timer);
   }
 }
 
-/** Asks the server for a one-time game token. The server remembers when it was issued. */
-export async function startSession(game: string, mode: string): Promise<string | null> {
-  const r = await call<{ ok: boolean; token?: string }>({ action: 'start', game, mode });
-  return r?.ok && typeof r.token === 'string' ? r.token : null;
-}
-
-export async function submitScore(args: {
-  token: string;
-  name: string;
-  timeMs: number;
-  errors: number;
-  splits: number[];
-}): Promise<SubmitResult> {
-  const r = await call<SubmitResult>({ action: 'submit', ...args });
-  return r ?? { ok: false, error: 'network' };
-}
-
-export async function fetchTop(game: string, mode: string): Promise<OnlineEntry[] | null> {
-  const r = await call<{ ok: boolean; entries?: OnlineEntry[] }>({ action: 'top', game, mode });
-  if (!r?.ok || !Array.isArray(r.entries)) return null;
-  return r.entries.filter(
-    (e) => typeof e?.name === 'string' && typeof e?.score === 'number' && typeof e?.errors === 'number',
-  );
-}
-
-/** Same rules as the server – lets the UI reject a bad name before sending. */
-export const NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N} _.-]{1,19}$/u;
-export function cleanName(name: string): string {
-  return name.normalize('NFC').trim().replace(/\s+/g, ' ');
+/** Client-side password stretching (PBKDF2-SHA256, 150k rounds, salt = app + username). */
+export async function passwordKey(name: string, password: string): Promise<string> {
+  const salt = new TextEncoder().encode(`bhg-v1:${name.normalize('NFC').trim().toLowerCase()}`);
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 150_000 }, base, 256);
+  return btoa(String.fromCharCode(...new Uint8Array(bits)));
 }

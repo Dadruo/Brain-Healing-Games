@@ -3,22 +3,25 @@
 Krátké hry na trénink pozornosti a paměti: účty, nekonečné levely, body, celkový žebříček a žebříček každé hry.
 React + TypeScript + Tailwind (Vite), hostované na GitHub Pages. Navrženo hlavně pro telefony.
 
-> **Zatím bez databáze:** účty i výsledky se ukládají jen v prohlížeči (localStorage).
-> Hesla se ukládají jen jako solený hash PBKDF2-SHA256. Napojení na Google Sheets přijde později
-> (`src/core/auth.ts` a `src/core/scores.ts` jsou jediná místa, která se vymění).
+Web se sám přepne do češtiny nebo angličtiny podle prohlížeče. V menu je přepínač CZ/EN.
 
-| Hra | Trasa | Co trénuje | Levely |
+**Databáze:** bez nastavení se účty i výsledky ukládají jen v prohlížeči (hesla jako solený hash PBKDF2).
+Když je nastavená proměnná `LEADERBOARD_URL`, web používá Google Sheets přes Apps Script: sdílené účty
+a žebříčky napříč zařízeními. Návod: [docs/NASAZENI.md](docs/NASAZENI.md).
+
+| Hra (CZ / EN) | Trasa | Co trénuje | Levely |
 |---|---|---|---|
-| Číselný kruh | `#/hraj/ring` | pozornost, zrakové vyhledávání | 1→10, +5 čísel za level (max 60), pak návnady, točení kruhů, natočená čísla, kratší limit |
-| Přesnost oka | `#/hraj/precision` | odhad počtu, úhlu a poměru | 3 úkoly za level, přísnější hodnocení, 3 životy |
-| Bleskový pohled | `#/hraj/flash` | rychlost zpracování, periferní vidění (typ UFOV, studie ACTIVE) | kratší záblesk ×0,8 za level, rušivé trojúhelníky |
-| Ozvěna (N-zpět) | `#/hraj/nback` | pracovní paměť | N roste každé 3 levely, mezitím rychlejší tempo |
-| Světelné dlaždice | `#/hraj/corsi` | vizuálně-prostorová paměť (Corsi) | řada +1 za level, víc dlaždic, rychlejší |
-| Barevný zmatek | `#/hraj/stroop` | inhibiční kontrola (Stroop) | méně času, 6 barev, od L6 střídání pravidel |
-| Kim's Game | `#/hraj/kim` | krátkodobá vizuální paměť | přibývají předměty |
+| 🌀 Vír čísel / Number Vortex | `#/hraj/ring` | pozornost, zrakové vyhledávání (Schulteho tabulka) | +5 čísel za level (max 60), pak návnady, točení kruhů, kratší limit |
+| 🦅 Sokolí oko / Hawk Eye | `#/hraj/precision` | odhad počtu, úhlu a poměru | 3 úkoly za level, přísnější hodnocení, 3 životy |
+| ⚡ Bleskové oko / Lightning Eye | `#/hraj/flash` | rychlost zpracování, periferní vidění (UFOV, studie ACTIVE) | kratší záblesk ×0,8 za level, rušivé trojúhelníky |
+| 🔁 Ozvěna mysli / Mind Echo | `#/hraj/nback` | pracovní paměť (N-back) | N roste každé 3 levely, mezitím rychlejší tempo |
+| ✨ Světelná stezka / Light Trail | `#/hraj/corsi` | vizuálně-prostorová paměť (Corsi) | řada +1 za level, víc dlaždic, rychlejší |
+| 🎨 Barevná past / Color Trap | `#/hraj/stroop` | inhibiční kontrola (Stroop) | méně času, 6 barev, od L6 střídání pravidel |
+| 📸 Fotopaměť / Snapshot | `#/hraj/kim` | krátkodobá vizuální paměť (Kim's Game) | přibývají předměty |
 
-**Body:** Číselný kruh = (čísla × 10 + 5 za každou zbylou sekundu + 50 bez chyby) × (1 + 0,15 × (level − 1)).
-Přesnost oka = součet bodů úkolů (0–100) × stejný násobič. Celkový žebříček = součet nejlepších výsledků hráče ze všech her.
+**Body:** každá hra má základní body × (1 + 0,15 × (level − 1)). Kdo level vyřeší před limitem,
+dostane **⚡ rychlostní bonus** (čím rychleji, tím víc; jen za splněný level). Celkový žebříček =
+součet nejlepších výsledků hráče ze všech her.
 
 ### Barvy
 Tmavě modré pozadí (méně únavy očí při delším hraní) a jediný teplý akcent (jantarová/zlatá) jen pro to,
@@ -48,7 +51,7 @@ npm run build    # type-check + production build → dist/
 | Recall timer | 45 s | 45 s |
 | Multiplier | ×1 | ×2 |
 
-**Score** = `correct × 100 × multiplier − round(recallSeconds × 3)`, never below 0.
+**Score** = `correct × 100 × multiplier` + a speed bonus (up to 50 % of the base, only when the round is passed) for answering quickly.
 You need ≥ 50 % accuracy to unlock the next round (`PASS_THRESHOLD`). Answers are capped at the number of targets, so "select everything" doesn't work.
 
 Phase flow: `menu → ready (3 s) → memorize → covering (curtain, 1 s) → recall → results`.

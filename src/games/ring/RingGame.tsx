@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { personalBest, saveRun } from '../../core/scores';
+import { OnlineRun, personalBest, saveRun } from '../../core/scores';
 import { markPlayedToday } from '../../core/streak';
 import { fmt } from '../../screens/kit';
+import { useT } from '../../core/i18n';
 import { GameOver, HUD, PlaySurface, useClock } from '../common';
 import { buildRingBoard, levelPoints, ringLevel, WRONG_PENALTY_MS, type LevelPoints, type RingCell } from './levels';
 
@@ -20,8 +21,13 @@ export function RingGame({ user }: { user: string }) {
   const [prevBest] = useState(() => personalBest('ring', user)?.score ?? null);
   const startAt = useRef(0);
   const saved = useRef(false);
+  const [online] = useState(() => new OnlineRun('ring'));
+  const [attemptNo, setAttemptNo] = useState(0);
+  useEffect(() => online.begin(), [online, attemptNo]);
+  useEffect(() => online.report(score, level), [online, score, level]);
 
   const lv = useMemo(() => ringLevel(level), [level]);
+  const t = useT();
   const now = useClock(phase === 'play');
   const timeLeft = phase === 'play' ? lv.timeLimitMs - (now - startAt.current) - penaltyMs : lv.timeLimitMs;
 
@@ -88,6 +94,7 @@ export function RingGame({ user }: { user: string }) {
 
   const restart = () => {
     saved.current = false;
+    setAttemptNo((n) => n + 1);
     setScore(0);
     setLevel(1);
     setPhase('intro');
@@ -103,15 +110,16 @@ export function RingGame({ user }: { user: string }) {
         <Card>
           <div className="text-sm font-bold uppercase tracking-widest text-slate-400">Level {level}</div>
           <div className="text-4xl font-black">
-            Najdi <span className="text-amber-400">1</span> → <span className="text-amber-400">{lv.target}</span>
+            {t('Najdi', 'Find')} <span className="text-amber-400">1</span> → <span className="text-amber-400">{lv.target}</span>
           </div>
           <ul className="space-y-1 text-slate-400">
             <li>⏱ limit {lv.timeLimitMs / 1000} s</li>
-            {lv.total > lv.target && <li>🪤 {lv.total - lv.target} návnad (čísla nad {lv.target})</li>}
-            {lv.speed > 0 && <li>🌀 kruhy se točí</li>}
-            {lv.tilt && <li>↻ čísla jsou natočená</li>}
+            <li>⚡ {t('rychlostní bonus za každou ušetřenou sekundu', 'speed bonus for every second you save')}</li>
+            {lv.total > lv.target && <li>🪤 {t(`${lv.total - lv.target} návnad (čísla nad ${lv.target})`, `${lv.total - lv.target} decoys (numbers above ${lv.target})`)}</li>}
+            {lv.speed > 0 && <li>🌀 {t('kruhy se točí', 'the rings spin')}</li>}
+            {lv.tilt && <li>↻ {t('čísla jsou natočená', 'numbers are tilted')}</li>}
           </ul>
-          <BigButton onClick={startLevel}>{level === 1 ? 'Start' : 'Pokračovat'}</BigButton>
+          <BigButton onClick={startLevel}>{level === 1 ? 'Start' : t('Pokračovat', 'Continue')}</BigButton>
         </Card>
       )}
 
@@ -119,17 +127,17 @@ export function RingGame({ user }: { user: string }) {
         <>
           <div className="mt-3 flex items-end justify-between px-1 tabular-nums">
             <div>
-              <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Čas</div>
+              <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">{t('Čas', 'Time')}</div>
               <div className={`text-3xl font-black ${timeFrac < 0.25 ? 'text-rose-400' : 'text-white'}`}>
                 {(Math.max(0, timeLeft) / 1000).toFixed(1)}
               </div>
             </div>
             <div className="text-center">
-              <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Hledej</div>
+              <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">{t('Hledej', 'Find')}</div>
               <div className="text-5xl font-black leading-none text-amber-400">{Math.min(next, lv.target)}</div>
             </div>
             <div className="text-right">
-              <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Zbývá</div>
+              <div className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">{t('Zbývá', 'Left')}</div>
               <div className="text-3xl font-black text-white">{lv.target - next + 1}</div>
             </div>
           </div>
@@ -153,12 +161,12 @@ export function RingGame({ user }: { user: string }) {
                 <div className="flex w-full max-w-xs flex-col items-center gap-3 text-center">
                   <div className="text-3xl font-black text-emerald-400">Level {level} ✓</div>
                   <div className="w-full space-y-1 rounded-2xl bg-white/5 p-4 text-sm tabular-nums ring-1 ring-white/10">
-                    <Row k="Čísla" v={`+${cleared.base}`} />
-                    <Row k="Zbylý čas" v={`+${cleared.timeBonus}`} />
-                    {cleared.perfect > 0 && <Row k="Bez chyby" v={`+${cleared.perfect}`} />}
-                    <Row k="Násobič levelu" v={`×${cleared.multiplier}`} />
+                    <Row k={t('Čísla', 'Numbers')} v={`+${cleared.base}`} />
+                    <Row k={t('⚡ Rychlostní bonus', '⚡ Speed bonus')} v={`+${cleared.timeBonus}`} />
+                    {cleared.perfect > 0 && <Row k={t('Bez chyby', 'No mistakes')} v={`+${cleared.perfect}`} />}
+                    <Row k={t('Násobič levelu', 'Level multiplier')} v={`×${cleared.multiplier}`} />
                     <div className="border-t border-white/10 pt-1">
-                      <Row k="Celkem" v={`+${fmt(cleared.total)}`} strong />
+                      <Row k={t('Celkem', 'Total')} v={`+${fmt(cleared.total)}`} strong />
                     </div>
                   </div>
                   <BigButton
@@ -167,7 +175,7 @@ export function RingGame({ user }: { user: string }) {
                       setPhase('intro');
                     }}
                   >
-                    Další level →
+                    {t('Další level →', 'Next level →')}
                   </BigButton>
                 </div>
               </div>
@@ -177,7 +185,7 @@ export function RingGame({ user }: { user: string }) {
       )}
 
       {phase === 'over' && (
-        <GameOver game="ring" title="⏱ Čas vypršel" score={score} level={level} previousBest={prevBest} onAgain={restart} />
+        <GameOver game="ring" title={t('⏱ Čas vypršel', '⏱ Time is up')} score={score} level={level} previousBest={prevBest} onAgain={restart} />
       )}
     </PlaySurface>
   );

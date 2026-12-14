@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useT } from '../core/i18n';
 import { DIFFICULTIES, DIFFICULTY_CONFIG, MAX_NAME_LENGTH } from '../data/gameConfig';
 import { ITEMS } from '../data/items';
 import type { Difficulty, LeaderboardEntry } from '../types/game';
@@ -22,9 +23,9 @@ const HERO_ITEMS = ['donut', 'rocket', 'fox', 'rainbow', 'guitar', 'crown'].map(
 );
 
 const STEPS = [
-  { icon: '👁️', title: 'Look', text: 'Items appear for a few seconds.' },
-  { icon: '🙈', title: 'Cover', text: 'A curtain hides them.' },
-  { icon: '🧠', title: 'Recall', text: 'Name or pick what you saw.' },
+  { icon: '👁️', title: { cs: 'Dívej se', en: 'Look' }, text: { cs: 'Předměty se ukážou na pár sekund.', en: 'Items appear for a few seconds.' } },
+  { icon: '🙈', title: { cs: 'Zakrytí', en: 'Cover' }, text: { cs: 'Opona je schová.', en: 'A curtain hides them.' } },
+  { icon: '🧠', title: { cs: 'Vybav si', en: 'Recall' }, text: { cs: 'Napiš nebo vyber, co jsi viděl.', en: 'Name or pick what you saw.' } },
 ];
 
 export function StartScreen({
@@ -38,6 +39,7 @@ export function StartScreen({
 }: StartScreenProps) {
   const [tab, setTab] = useState<Tab>('play');
   const canStart = player.trim().length > 0;
+  const t = useT();
 
   return (
     <div className="flex flex-1 flex-col items-center animate-fade-up">
@@ -55,19 +57,22 @@ export function StartScreen({
       </div>
       <h1 className="mt-6 text-center text-5xl font-black tracking-tight sm:text-6xl">
         <span className="bg-linear-to-r from-violet-300 via-fuchsia-300 to-amber-200 bg-clip-text text-transparent">
-          Kim&apos;s Game
+          {t('Fotopaměť', 'Snapshot')}
         </span>
       </h1>
       <p className="mt-3 max-w-md text-center text-slate-300">
-        Train your visual memory. Look closely, remember everything, then recall it before time runs out.
+        {t(
+          'Trénuj vizuální paměť. Pozorně se dívej, zapamatuj si vše a vybav si to dřív, než vyprší čas.',
+          'Train your visual memory. Look closely, remember everything, then recall it before time runs out.',
+        )}
       </p>
 
       {/* Tabs */}
       <div className="mt-8 inline-flex rounded-2xl bg-white/5 p-1 ring-1 ring-white/10" role="tablist">
         {(
           [
-            ['play', '🎮 Play'],
-            ['leaderboard', '🏆 Leaderboard'],
+            ['play', t('🎮 Hrát', '🎮 Play')],
+            ['leaderboard', t('🏆 Žebříček', '🏆 Leaderboard')],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -95,19 +100,19 @@ export function StartScreen({
             }}
           >
             <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-slate-300">Your nickname</span>
+              <span className="mb-2 block text-sm font-semibold text-slate-300">{t('Tvoje přezdívka', 'Your nickname')}</span>
               <input
                 value={player}
                 onChange={(e) => onPlayerChange(e.target.value)}
                 maxLength={MAX_NAME_LENGTH}
-                placeholder="e.g. Eagle Eye"
+                placeholder={t('např. Orlí oko', 'e.g. Eagle Eye')}
                 autoComplete="nickname"
                 className="w-full rounded-2xl border border-white/10 bg-slate-900/70 px-4 py-3 text-lg text-white placeholder:text-slate-500 focus:border-fuchsia-400 focus:outline-none focus:ring-4 focus:ring-fuchsia-500/20"
               />
             </label>
 
             <fieldset>
-              <legend className="mb-2 text-sm font-semibold text-slate-300">Difficulty</legend>
+              <legend className="mb-2 text-sm font-semibold text-slate-300">{t('Obtížnost', 'Difficulty')}</legend>
               <div className="grid gap-3 sm:grid-cols-2" role="radiogroup">
                 {DIFFICULTIES.map((d) => {
                   const cfg = DIFFICULTY_CONFIG[d];
@@ -133,8 +138,8 @@ export function StartScreen({
                           {cfg.icon}
                         </span>
                         <div>
-                          <div className="text-lg font-bold text-white">{cfg.label}</div>
-                          <div className="text-sm text-slate-400">{cfg.tagline}</div>
+                          <div className="text-lg font-bold text-white">{t.pick(cfg.label)}</div>
+                          <div className="text-sm text-slate-400">{t.pick(cfg.tagline)}</div>
                         </div>
                         {selected && (
                           <span className="ml-auto grid h-6 w-6 place-items-center rounded-full bg-white text-xs font-black text-slate-900">
@@ -144,11 +149,12 @@ export function StartScreen({
                       </div>
                       <ul className="mt-3 space-y-1 text-sm text-slate-300">
                         <li>
-                          📦 {cfg.startItems} → {cfg.maxItems} items
+                          📦 {cfg.startItems} → {cfg.maxItems} {t('předmětů', 'items')}
                         </li>
-                        <li>⏱️ {cfg.exposureMs / 1000} s to memorize</li>
-                        <li>🎯 {cfg.recallLabel}</li>
-                        <li>✨ ×{cfg.multiplier} points</li>
+                        <li>⏱️ {cfg.exposureMs / 1000} s {t('na zapamatování', 'to memorize')}</li>
+                        <li>🎯 {t.pick(cfg.recallLabel)}</li>
+                        <li>⚡ {t('rychlá odpověď = bonus', 'quick answer = bonus')}</li>
+                        <li>✨ ×{cfg.multiplier} {t('body', 'points')}</li>
                       </ul>
                     </button>
                   );
@@ -157,16 +163,16 @@ export function StartScreen({
             </fieldset>
 
             <Button type="submit" disabled={!canStart} className="w-full py-4 text-lg">
-              Start game <span aria-hidden>→</span>
+              {t('Začít hru', 'Start game')} <span aria-hidden>→</span>
             </Button>
-            {!canStart && <p className="-mt-3 text-center text-xs text-slate-400">Enter a nickname to start.</p>}
+            {!canStart && <p className="-mt-3 text-center text-xs text-slate-400">{t('Pro start zadej přezdívku.', 'Enter a nickname to start.')}</p>}
 
             <div className="grid grid-cols-3 gap-2 border-t border-white/10 pt-5">
               {STEPS.map((s) => (
-                <div key={s.title} className="text-center">
+                <div key={s.title.en} className="text-center">
                   <div className="emoji text-2xl">{s.icon}</div>
-                  <div className="mt-1 text-sm font-semibold text-white">{s.title}</div>
-                  <div className="text-xs text-slate-400">{s.text}</div>
+                  <div className="mt-1 text-sm font-semibold text-white">{t.pick(s.title)}</div>
+                  <div className="text-xs text-slate-400">{t.pick(s.text)}</div>
                 </div>
               ))}
             </div>

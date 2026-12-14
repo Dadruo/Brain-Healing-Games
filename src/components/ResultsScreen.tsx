@@ -1,4 +1,6 @@
-import { DIFFICULTY_CONFIG, PASS_THRESHOLD, TIME_PENALTY_PER_SECOND, POINTS_PER_ITEM } from '../data/gameConfig';
+import { useT } from '../core/i18n';
+import { fmt } from '../screens/kit';
+import { DIFFICULTY_CONFIG, PASS_THRESHOLD, POINTS_PER_ITEM } from '../data/gameConfig';
 import type { Item, LeaderboardEntry, RoundResult, RunStats } from '../types/game';
 import { ItemCard } from './ItemCard';
 import { Leaderboard } from './Leaderboard';
@@ -43,7 +45,12 @@ export function ResultsScreen({
   const seconds = (result.recallTimeMs / 1000).toFixed(1);
   const perfect = result.correctIds.length === result.targetIds.length && result.wrongIds.length === 0;
 
-  const headline = perfect ? 'Perfect recall!' : result.passed ? `Round ${result.round} cleared!` : 'Run over';
+  const t = useT();
+  const headline = perfect
+    ? t('Dokonalá paměť!', 'Perfect recall!')
+    : result.passed
+      ? t(`Kolo ${result.round} splněno!`, `Round ${result.round} cleared!`)
+      : t('Konec hry', 'Run over');
   const emoji = perfect ? '🤩' : result.passed ? '🎉' : '💭';
 
   return (
@@ -55,43 +62,46 @@ export function ResultsScreen({
         />
         <div className="emoji relative text-6xl animate-pop-in">{emoji}</div>
         <h2 className="relative mt-2 text-3xl font-black text-white sm:text-4xl">{headline}</h2>
-        {result.timedOut && <p className="relative mt-1 text-sm text-amber-300">⏰ Time ran out — answers were auto-submitted.</p>}
+        {result.timedOut && <p className="relative mt-1 text-sm text-amber-300">{t('⏰ Čas vypršel, odpovědi se odeslaly samy.', '⏰ Time ran out — answers were auto-submitted.')}</p>}
         {!result.passed && (
           <p className="relative mt-1 text-sm text-slate-400">
-            You need at least {Math.round(PASS_THRESHOLD * 100)}% accuracy to continue.
+            {t(
+              `Pro pokračování potřebuješ aspoň ${Math.round(PASS_THRESHOLD * 100)} % přesnost.`,
+              `You need at least ${Math.round(PASS_THRESHOLD * 100)}% accuracy to continue.`,
+            )}
           </p>
         )}
         <div className="relative mt-4 bg-linear-to-r from-violet-300 via-fuchsia-300 to-amber-200 bg-clip-text font-mono text-6xl font-black tabular-nums text-transparent">
-          +{result.total.toLocaleString()}
+          +{fmt(result.total)}
         </div>
         <p className="relative mt-1 text-sm text-slate-400">
-          ({result.correctIds.length} × {POINTS_PER_ITEM} × {cfg.multiplier} = {result.base.toLocaleString()}) − {seconds}s ×{' '}
-          {TIME_PENALTY_PER_SECOND} time penalty ({result.timePenalty})
+          {result.correctIds.length} × {POINTS_PER_ITEM} × {cfg.multiplier} = {fmt(result.base)}
+          {result.speedBonus > 0 && ` + ⚡ ${t('rychlostní bonus', 'speed bonus')} ${fmt(result.speedBonus)}`}
         </p>
         <p className="relative mt-3 text-slate-300">
-          Run total: <strong className="text-white">{run.totalScore.toLocaleString()}</strong> pts · {run.roundsPlayed}{' '}
-          {run.roundsPlayed === 1 ? 'round' : 'rounds'}
+          {t('Celkem', 'Run total')}: <strong className="text-white">{fmt(run.totalScore)}</strong> {t('b', 'pts')} ·{' '}
+          {run.roundsPlayed} {t('kol', run.roundsPlayed === 1 ? 'round' : 'rounds')}
         </p>
       </Panel>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat
-          label="Accuracy"
+          label={t('Přesnost', 'Accuracy')}
           value={`${accuracyPct}%`}
           accent={accuracyPct >= 80 ? 'text-emerald-300' : accuracyPct >= 50 ? 'text-amber-300' : 'text-rose-300'}
         />
-        <Stat label="Correct" value={`${result.correctIds.length}/${result.targetIds.length}`} />
-        <Stat label="Wrong picks" value={String(result.wrongIds.length)} accent={result.wrongIds.length ? 'text-rose-300' : undefined} />
-        <Stat label="Recall time" value={`${seconds}s`} />
+        <Stat label={t('Správně', 'Correct')} value={`${result.correctIds.length}/${result.targetIds.length}`} />
+        <Stat label={t('Chybné volby', 'Wrong picks')} value={String(result.wrongIds.length)} accent={result.wrongIds.length ? 'text-rose-300' : undefined} />
+        <Stat label={t('Čas vybavení', 'Recall time')} value={`${seconds}s`} />
       </div>
 
       {/* Answer review */}
       <Panel>
         <h3 className="mb-3 flex items-center gap-3 text-sm font-semibold uppercase tracking-wide text-slate-400">
-          Items to remember
+          {t('Předměty k zapamatování', 'Items to remember')}
           <span className="flex gap-3 text-xs normal-case tracking-normal">
-            <span className="text-emerald-300">✓ found</span>
-            <span className="text-slate-400">? missed</span>
+            <span className="text-emerald-300">✓ {t('nalezeno', 'found')}</span>
+            <span className="text-slate-400">? {t('chybí', 'missed')}</span>
           </span>
         </h3>
         <div className={`grid gap-2.5 sm:gap-3 ${gridColsFor(targets.length)} ${targets.length <= 8 ? 'max-w-2xl' : ''}`}>
@@ -101,7 +111,7 @@ export function ResultsScreen({
         </div>
         {wrongItems.length > 0 && (
           <>
-            <h3 className="mb-3 mt-6 text-sm font-semibold uppercase tracking-wide text-rose-300">✕ Not in the set</h3>
+            <h3 className="mb-3 mt-6 text-sm font-semibold uppercase tracking-wide text-rose-300">✕ {t('Nebylo v sadě', 'Not in the set')}</h3>
             <div className={`grid gap-2.5 sm:gap-3 ${gridColsFor(targets.length)} ${targets.length <= 8 ? 'max-w-2xl' : ''}`}>
               {wrongItems.map((item, i) => (
                 <ItemCard key={item.id} item={item} index={i} size="sm" state="wrong" />
@@ -115,26 +125,26 @@ export function ResultsScreen({
       <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
         {result.passed ? (
           <Button onClick={onNextRound} className="py-4 text-lg sm:min-w-64" autoFocus>
-            Next round · {nextRoundItemCount} items →
+            {t(`Další kolo · ${nextRoundItemCount} předmětů →`, `Next round · ${nextRoundItemCount} items →`)}
           </Button>
         ) : (
           <Button onClick={onRestart} className="py-4 text-lg sm:min-w-64" autoFocus>
-            ↻ New run
+            ↻ {t('Nová hra', 'New run')}
           </Button>
         )}
         {result.passed && (
           <Button variant="secondary" onClick={onRestart}>
-            ↻ Restart from round 1
+            ↻ {t('Znovu od 1. kola', 'Restart from round 1')}
           </Button>
         )}
         <Button variant="ghost" onClick={onMenu}>
-          Menu
+          {t('Menu', 'Menu')}
         </Button>
       </div>
 
       <Panel>
         <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-400">
-          🏆 Top {cfg.label} scores
+          🏆 {t('Nejlepší výsledky', 'Top scores')} · {t.pick(cfg.label)}
         </h3>
         <Leaderboard entries={leaderboard} difficulty={result.difficulty} highlightId={run.runId} limit={5} />
       </Panel>

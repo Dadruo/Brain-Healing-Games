@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { GameOver, HUD, PlaySurface } from '../common';
-import { Hearts, LevelIntro, LevelResult, multiplier, shuffled, useRun } from '../run';
+import { useT } from '../../core/i18n';
+import { Hearts, LevelIntro, LevelResult, multiplier, shuffled, speedBonus, useRun } from '../run';
 
 type Phase = 'intro' | 'show' | 'input' | 'done' | 'result';
 
@@ -54,6 +55,9 @@ export function CorsiGame({ user }: { user: string }) {
   const [flash, setFlash] = useState<{ tile: number; ok: boolean; n: number } | null>(null);
   const [passed, setPassed] = useState(false);
   const [gained, setGained] = useState(0);
+  const [speed, setSpeed] = useState(0);
+  const inputAt = useRef(0);
+  const tr = useT();
 
   const start = () => {
     setTiles(layout(cfg.tiles));
@@ -75,7 +79,13 @@ export function CorsiGame({ user }: { user: string }) {
       timers.push(window.setTimeout(() => !cancelled && setLit(null), t));
       t += cfg.gapMs;
     });
-    timers.push(window.setTimeout(() => !cancelled && setPhase('input'), t + 150));
+    timers.push(
+      window.setTimeout(() => {
+        if (cancelled) return;
+        inputAt.current = performance.now();
+        setPhase('input');
+      }, t + 150),
+    );
     return () => {
       cancelled = true;
       timers.forEach((id) => window.clearTimeout(id));
@@ -89,7 +99,10 @@ export function CorsiGame({ user }: { user: string }) {
   }, [flash]);
 
   const finish = (ok: boolean, correct: number) => {
-    const g = (ok ? cfg.length * 25 : correct * 5) * multiplier(run.level);
+    // Speed bonus: up to 10 per tile when you repeat the trail faster than 0.9 s per tile.
+    const bonus = ok ? speedBonus(performance.now() - inputAt.current, cfg.length * 900, cfg.length * 10) : 0;
+    setSpeed(bonus);
+    const g = ((ok ? cfg.length * 25 : correct * 5) + bonus) * multiplier(run.level);
     run.addScore(g);
     setGained(Math.round(g));
     setPassed(ok);
@@ -124,7 +137,7 @@ export function CorsiGame({ user }: { user: string }) {
       {run.over ? (
         <GameOver
           game="corsi"
-          title="💔 Došly životy"
+          title={tr('💔 Došly životy', '💔 Out of lives')}
           score={run.score}
           level={run.level}
           previousBest={run.prevBest}
@@ -138,10 +151,14 @@ export function CorsiGame({ user }: { user: string }) {
           level={run.level}
           title={
             <>
-              Zapamatuj si <span className="text-amber-400">{cfg.length}</span> rozsvícení
+              {tr('Zapamatuj si', 'Remember')} <span className="text-amber-400">{cfg.length}</span> {tr('rozsvícení', 'flashes')}
             </>
           }
-          lines={[`🟦 ${cfg.tiles} dlaždic`, 'Pak je naťukej ve stejném pořadí']}
+          lines={[
+            `🟦 ${cfg.tiles} ${tr('dlaždic', 'tiles')}`,
+            tr('Pak je naťukej ve stejném pořadí', 'Then tap them in the same order'),
+            tr('⚡ Čím rychleji zopakuješ, tím větší bonus', '⚡ The faster you repeat, the bigger the bonus'),
+          ]}
           onStart={start}
         />
       ) : phase === 'result' ? (
@@ -150,8 +167,9 @@ export function CorsiGame({ user }: { user: string }) {
           level={run.level}
           livesLeft={run.lives}
           rows={[
-            ['Délka řady', String(cfg.length)],
-            ['Trefeno popořadě', `${passed ? cfg.length : Math.max(0, taps.length - 1)} / ${cfg.length}`],
+            [tr('Délka řady', 'Trail length'), String(cfg.length)],
+            [tr('Trefeno popořadě', 'Correct in order'), `${passed ? cfg.length : Math.max(0, taps.length - 1)} / ${cfg.length}`],
+            ...(passed ? ([[tr('⚡ Rychlostní bonus', '⚡ Speed bonus'), `+${speed}`]] as [string, string][]) : []),
           ]}
           gained={gained}
           onNext={onNext}
@@ -159,7 +177,7 @@ export function CorsiGame({ user }: { user: string }) {
       ) : (
         <>
           <div className="mt-4 text-center">
-            <div className="text-2xl font-black">{phase === 'show' ? 'Sleduj…' : 'Tvoje řada'}</div>
+            <div className="text-2xl font-black">{phase === 'show' ? tr('Sleduj…', 'Watch…') : tr('Tvoje řada', 'Your turn')}</div>
             <div className="mt-2 flex justify-center gap-1.5">
               {seq.map((_, i) => (
                 <span
@@ -180,7 +198,7 @@ export function CorsiGame({ user }: { user: string }) {
                   <button
                     key={i}
                     type="button"
-                    aria-label={`Dlaždice ${i + 1}`}
+                    aria-label={`${tr('Dlaždice', 'Tile')} ${i + 1}`}
                     onPointerDown={(e) => {
                       e.preventDefault();
                       tap(i);

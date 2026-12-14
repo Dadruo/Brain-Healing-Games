@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GameOver, HUD, PlaySurface } from '../common';
-import { Hearts, LevelIntro, LevelResult, multiplier, useRun } from '../run';
+import { useT } from '../../core/i18n';
+import { Hearts, LevelIntro, LevelResult, multiplier, speedBonus, useRun } from '../run';
 
 type Phase = 'intro' | 'play' | 'result';
 
@@ -35,7 +36,8 @@ function makeSequence(n: number, trials: number): { seq: number[]; targets: bool
 }
 
 /** Czech instrumental: „před 1 krokem“, „před 2 kroky“. */
-const stepsBack = (n: number) => (n === 1 ? '1 krokem' : `${n} kroky`);
+const stepsBack = (n: number, lang: 'cs' | 'en') =>
+  lang === 'cs' ? (n === 1 ? '1 krokem' : `${n} kroky`) : n === 1 ? '1 step' : `${n} steps`;
 
 export function NBackGame({ user }: { user: string }) {
   const run = useRun('nback', user);
@@ -46,11 +48,15 @@ export function NBackGame({ user }: { user: string }) {
   const [visible, setVisible] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'hit' | 'fa' | 'miss'; n: number } | null>(null);
   const responses = useRef<boolean[]>([]);
-  const [stats, setStats] = useState({ hits: 0, misses: 0, fa: 0, cr: 0, acc: 0, passed: false, gained: 0 });
+  const rts = useRef<number[]>([]);
+  const shownAt = useRef(0);
+  const tr = useT();
+  const [stats, setStats] = useState({ hits: 0, misses: 0, fa: 0, cr: 0, acc: 0, passed: false, gained: 0, speed: 0 });
 
   const start = () => {
     setData(makeSequence(cfg.n, cfg.trials));
     responses.current = [];
+    rts.current = [];
     setIndex(-1);
     setFeedback(null);
     setPhase('play');
@@ -72,6 +78,7 @@ export function NBackGame({ user }: { user: string }) {
         return;
       }
       setIndex(i);
+      shownAt.current = performance.now();
       setVisible(true);
       timers.push(window.setTimeout(() => !cancelled && setVisible(false), cfg.showMs));
       timers.push(window.setTimeout(step, cfg.intervalMs));
@@ -92,15 +99,20 @@ export function NBackGame({ user }: { user: string }) {
     }
     const acc = (hits + cr) / Math.max(1, data.seq.length - cfg.n);
     const passed = acc >= 0.8;
-    const gained = Math.max(0, Math.round((hits * 20 + cr * 4 - fa * 10) * multiplier(run.level)));
+    // Speed bonus: up to 10 per correct match, the quicker you react the more.
+    const speed = passed
+      ? data.targets.reduce((a, isT, i) => a + (isT && responses.current[i] ? speedBonus(rts.current[i] ?? cfg.intervalMs, cfg.intervalMs, 10) : 0), 0)
+      : 0;
+    const gained = Math.max(0, Math.round((hits * 20 + cr * 4 - fa * 10 + speed) * multiplier(run.level)));
     run.addScore(gained);
-    setStats({ hits, misses, fa, cr, acc, passed, gained });
+    setStats({ hits, misses, fa, cr, acc, passed, gained, speed });
     setPhase('result');
   };
 
   const press = () => {
     if (phase !== 'play' || index < 0 || responses.current[index]) return;
     responses.current[index] = true;
+    rts.current[index] = performance.now() - shownAt.current;
     const kind = index >= cfg.n && data.targets[index] ? 'hit' : 'fa';
     setFeedback((f) => ({ kind, n: (f?.n ?? 0) + 1 }));
     if (kind === 'fa') navigator.vibrate?.(40);
@@ -144,7 +156,7 @@ export function NBackGame({ user }: { user: string }) {
       {run.over ? (
         <GameOver
           game="nback"
-          title="💔 Došly životy"
+          title={tr('💔 Došly životy', '💔 Out of lives')}
           score={run.score}
           level={run.level}
           previousBest={run.prevBest}
@@ -158,13 +170,20 @@ export function NBackGame({ user }: { user: string }) {
           level={run.level}
           title={
             <>
-              <span className="text-amber-400">{cfg.n}</span>-zpět
+              <span className="text-amber-400">{cfg.n}</span>-{tr('zpět', 'back')}
             </>
           }
           lines={[
-            `Klepni na SHODA, když se čtverec rozsvítí na stejném místě jako před ${stepsBack(cfg.n)}.`,
-            `⏱ nový čtverec každých ${(cfg.intervalMs / 1000).toFixed(1)} s · ${cfg.trials} kroků`,
-            'Pro postup potřebuješ aspoň 80 % správně',
+            tr(
+              `Klepni na SHODA, když se čtverec rozsvítí na stejném místě jako před ${stepsBack(cfg.n, 'cs')}.`,
+              `Tap MATCH when a square lights up in the same place as ${stepsBack(cfg.n, 'en')} ago.`,
+            ),
+            tr(
+              `⏱ nový čtverec každých ${(cfg.intervalMs / 1000).toFixed(1)} s · ${cfg.trials} kroků`,
+              `⏱ a new square every ${(cfg.intervalMs / 1000).toFixed(1)} s · ${cfg.trials} steps`,
+            ),
+            tr('⚡ Rychlá reakce na shodu = bonus', '⚡ Quick reaction to a match = bonus'),
+            tr('Pro postup potřebuješ aspoň 80 % správně', 'You need at least 80 % correct to move on'),
           ]}
           onStart={start}
         />
@@ -174,10 +193,11 @@ export function NBackGame({ user }: { user: string }) {
           level={run.level}
           livesLeft={run.lives}
           rows={[
-            ['Trefené shody', String(stats.hits)],
-            ['Propásnuté shody', String(stats.misses)],
-            ['Falešné klepnutí', String(stats.fa)],
-            ['Přesnost (limit 80 %)', `${Math.round(stats.acc * 100)} %`],
+            [tr('Trefené shody', 'Matches hit'), String(stats.hits)],
+            [tr('Propásnuté shody', 'Matches missed'), String(stats.misses)],
+            [tr('Falešné klepnutí', 'False taps'), String(stats.fa)],
+            [tr('Přesnost (limit 80 %)', 'Accuracy (limit 80 %)'), `${Math.round(stats.acc * 100)} %`],
+            ...(stats.passed ? ([[tr('⚡ Rychlostní bonus', '⚡ Speed bonus'), `+${stats.speed}`]] as [string, string][]) : []),
           ]}
           gained={stats.gained}
           onNext={onNext}
@@ -186,10 +206,11 @@ export function NBackGame({ user }: { user: string }) {
         <>
           <div className="mt-4 text-center">
             <div className="text-2xl font-black">
-              Shoda s polohou před <span className="text-amber-400">{stepsBack(cfg.n)}</span>?
+              {tr('Shoda s polohou před', 'Same place as')} <span className="text-amber-400">{stepsBack(cfg.n, tr.lang)}</span>
+              {tr('?', ' ago?')}
             </div>
             <div className="mt-1 text-sm tabular-nums text-slate-400">
-              Krok {Math.max(0, index + 1)} / {data.seq.length}
+              {tr('Krok', 'Step')} {Math.max(0, index + 1)} / {data.seq.length}
             </div>
           </div>
           <div className="flex flex-1 items-center justify-center">
@@ -205,9 +226,9 @@ export function NBackGame({ user }: { user: string }) {
             </div>
           </div>
           <div className="mb-1 h-6 text-center text-sm font-bold">
-            {feedback?.kind === 'hit' && <span className="text-emerald-400">Správně ✓</span>}
-            {feedback?.kind === 'fa' && <span className="text-rose-400">Nebyla to shoda</span>}
-            {feedback?.kind === 'miss' && <span className="text-amber-300">Propásnutá shoda</span>}
+            {feedback?.kind === 'hit' && <span className="text-emerald-400">{tr('Správně ✓', 'Correct ✓')}</span>}
+            {feedback?.kind === 'fa' && <span className="text-rose-400">{tr('Nebyla to shoda', 'Not a match')}</span>}
+            {feedback?.kind === 'miss' && <span className="text-amber-300">{tr('Propásnutá shoda', 'Missed match')}</span>}
           </div>
           <button
             type="button"
@@ -219,7 +240,7 @@ export function NBackGame({ user }: { user: string }) {
             className={`w-full rounded-2xl bg-linear-to-r py-6 text-2xl font-black text-slate-950 shadow-lg transition active:scale-[0.98] disabled:opacity-30 ${fbClass}`}
             style={{ touchAction: 'none' }}
           >
-            SHODA
+            {tr('SHODA', 'MATCH')}
           </button>
         </>
       )}

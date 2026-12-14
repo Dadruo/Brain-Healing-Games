@@ -1,29 +1,32 @@
 import { useMemo } from 'react';
 import { GAMES } from '../core/games';
-import { overallBoard, personalBest } from '../core/scores';
+import { personalBest, useBoards } from '../core/scores';
 import { getStreak } from '../core/streak';
 import { href } from '../router';
+import { useT } from '../core/i18n';
 import { fmt, Leaderboard, Page, TopBar } from './kit';
 
 export function Home({ user, onLogout }: { user: string; onLogout: () => void }) {
-  const board = useMemo(overallBoard, []);
+  const boards = useBoards();
+  const board = boards.overall;
   const streak = useMemo(getStreak, []);
   const myRank = board.findIndex((r) => r.user === user);
+  const t = useT();
 
   return (
     <Page>
       <TopBar user={user} onLogout={onLogout} />
 
       <div className="grid grid-cols-3 gap-2">
-        <Stat label="Pořadí" value={myRank >= 0 ? `#${myRank + 1}` : '–'} />
-        <Stat label="Celkem bodů" value={myRank >= 0 ? fmt(board[myRank].total) : '0'} />
-        <Stat label="Série dní" value={`🔥 ${streak.count}`} hint={streak.playedToday ? 'dnes ✓' : 'zahraj dnes'} />
+        <Stat label={t('Pořadí', 'Rank')} value={myRank >= 0 ? `#${myRank + 1}` : '–'} />
+        <Stat label={t('Celkem bodů', 'Total points')} value={myRank >= 0 ? fmt(board[myRank].total) : '0'} />
+        <Stat label={t('Série dní', 'Day streak')} value={`🔥 ${streak.count}`} hint={streak.playedToday ? t('dnes ✓', 'today ✓') : t('zahraj dnes', 'play today')} />
       </div>
 
       <div className="mt-5">
         <Leaderboard
-          title="Celkový žebříček"
-          empty="Zatím nikdo nehrál. Buď první!"
+          title={boards.online ? t('Celkový žebříček · online', 'Overall leaderboard · online') : t('Celkový žebříček', 'Overall leaderboard')}
+          empty={t('Zatím nikdo nehrál. Buď první!', 'Nobody has played yet. Be the first!')}
           rows={board.slice(0, 20).map((r) => ({
             key: r.user,
             name: r.user,
@@ -34,10 +37,10 @@ export function Home({ user, onLogout }: { user: string; onLogout: () => void })
               .join('  '),
           }))}
         />
-        <p className="mt-2 px-2 text-[11px] text-slate-500">Celkové skóre = součet tvých nejlepších výsledků ze všech her.</p>
+        <p className="mt-2 px-2 text-[11px] text-slate-500">{t('Celkové skóre = součet tvých nejlepších výsledků ze všech her.', 'Total score = sum of your best results across all games.')}</p>
       </div>
 
-      <h2 className="mb-3 mt-8 text-sm font-bold uppercase tracking-widest text-slate-400">Hry</h2>
+      <h2 className="mb-3 mt-8 text-sm font-bold uppercase tracking-widest text-slate-400">{t('Hry', 'Games')}</h2>
       <div className="flex flex-col gap-3">
         {GAMES.map((g) => {
           const pb = personalBest(g.id, user);
@@ -51,10 +54,10 @@ export function Home({ user, onLogout }: { user: string; onLogout: () => void })
                 {g.emoji}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="font-bold text-white">{g.title}</div>
-                <div className="text-xs font-semibold text-amber-300/80">{g.skill}</div>
+                <div className="font-bold text-white">{t.pick(g.title)}</div>
+                <div className="text-xs font-semibold text-amber-300/80">{t.pick(g.skill)}</div>
                 <div className="mt-0.5 text-xs text-slate-400">
-                  {pb ? `Tvůj rekord: ${fmt(pb.score)} b · level ${pb.level}` : 'Ještě jsi nehrál'}
+                  {pb ? t(`Tvůj rekord: ${fmt(pb.score)} b · level ${pb.level}`, `Your best: ${fmt(pb.score)} pts · level ${pb.level}`) : t('Ještě jsi nehrál', 'Not played yet')}
                 </div>
               </div>
               <span className="text-2xl text-slate-500">›</span>

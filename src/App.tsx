@@ -2,6 +2,7 @@ import { useState } from 'react';
 import KimGameApp from './components/KimGameApp';
 import { currentUser, logout } from './core/auth';
 import { gameById } from './core/games';
+import { useT } from './core/i18n';
 import { CorsiGame } from './games/corsi/CorsiGame';
 import { FlashGame } from './games/flash/FlashGame';
 import { NBackGame } from './games/nback/NBackGame';
@@ -53,6 +54,7 @@ export default function App() {
 
 /** Kim's Game keeps its own engine; we just hand it the logged-in name. */
 function KimPlay({ user }: { user: string }) {
+  const t = useT();
   useState(() => {
     try {
       window.localStorage.setItem('kim_game_player', user);
@@ -66,7 +68,7 @@ function KimPlay({ user }: { user: string }) {
         href={href.game('kim')}
         className="fixed left-3 top-3 z-50 rounded-full bg-slate-900/80 px-3 py-2 text-sm font-semibold text-slate-300 ring-1 ring-white/10 backdrop-blur"
       >
-        ← Zpět
+        ← {t('Zpět', 'Back')}
       </a>
       <KimGameApp />
     </>

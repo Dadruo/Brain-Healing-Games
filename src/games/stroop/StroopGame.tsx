@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GameOver, HUD, PlaySurface, useClock } from '../common';
+import { useT } from '../../core/i18n';
 import { Hearts, LevelIntro, LevelResult, multiplier, shuffled, useRun } from '../run';
 
 type Phase = 'intro' | 'play' | 'result';
 type Rule = 'ink' | 'word';
 
 const COLORS = [
-  { id: 'red', word: 'ČERVENÁ', hex: '#ef4444' },
-  { id: 'blue', word: 'MODRÁ', hex: '#3b82f6' },
-  { id: 'green', word: 'ZELENÁ', hex: '#22c55e' },
-  { id: 'yellow', word: 'ŽLUTÁ', hex: '#facc15' },
-  { id: 'purple', word: 'FIALOVÁ', hex: '#a855f7' },
-  { id: 'orange', word: 'ORANŽOVÁ', hex: '#f97316' },
+  { id: 'red', word: { cs: 'ČERVENÁ', en: 'RED' }, hex: '#ef4444' },
+  { id: 'blue', word: { cs: 'MODRÁ', en: 'BLUE' }, hex: '#3b82f6' },
+  { id: 'green', word: { cs: 'ZELENÁ', en: 'GREEN' }, hex: '#22c55e' },
+  { id: 'yellow', word: { cs: 'ŽLUTÁ', en: 'YELLOW' }, hex: '#facc15' },
+  { id: 'purple', word: { cs: 'FIALOVÁ', en: 'PURPLE' }, hex: '#a855f7' },
+  { id: 'orange', word: { cs: 'ORANŽOVÁ', en: 'ORANGE' }, hex: '#f97316' },
 ] as const;
 
 const TRIALS = 15;
@@ -50,7 +51,8 @@ export function StroopGame({ user }: { user: string }) {
   const [feedback, setFeedback] = useState<'ok' | 'bad' | 'slow' | null>(null);
   const shownAt = useRef(0);
   const tally = useRef({ correct: 0, bonus: 0, rts: [] as number[] });
-  const [result, setResult] = useState({ correct: 0, avgRt: 0, passed: false, gained: 0 });
+  const [result, setResult] = useState({ correct: 0, avgRt: 0, passed: false, gained: 0, speed: 0 });
+  const tr = useT();
   const now = useClock(phase === 'play' && !feedback);
 
   const nextTrial = (n: number) => {
@@ -64,6 +66,7 @@ export function StroopGame({ user }: { user: string }) {
         avgRt: t.rts.length ? t.rts.reduce((a, b) => a + b, 0) / t.rts.length : 0,
         passed,
         gained,
+        speed: t.bonus,
       });
       setPhase('result');
       return;
@@ -122,7 +125,7 @@ export function StroopGame({ user }: { user: string }) {
       {run.over ? (
         <GameOver
           game="stroop"
-          title="💔 Došly životy"
+          title={tr('💔 Došly životy', '💔 Out of lives')}
           score={run.score}
           level={run.level}
           previousBest={run.prevBest}
@@ -136,13 +139,20 @@ export function StroopGame({ user }: { user: string }) {
           level={run.level}
           title={
             <>
-              Klepni na <span className="text-amber-400">barvu písma</span>, ne na slovo
+              {tr('Klepni na', 'Tap the')} <span className="text-amber-400">{tr('barvu písma', 'ink colour')}</span>
+              {tr(', ne na slovo', ', not the word')}
             </>
           }
           lines={[
-            `🎨 ${cfg.colors} barev · ⏱ ${(cfg.limitMs / 1000).toFixed(1)} s na odpověď`,
-            ...(cfg.switching ? ['🔀 Pozor: když svítí „SLOVO“, klepni na barvu, kterou slovo říká'] : []),
-            `Pro postup potřebuješ ${PASS} z ${TRIALS}`,
+            tr(
+              `🎨 ${cfg.colors} barev · ⏱ ${(cfg.limitMs / 1000).toFixed(1)} s na odpověď`,
+              `🎨 ${cfg.colors} colours · ⏱ ${(cfg.limitMs / 1000).toFixed(1)} s per answer`,
+            ),
+            tr('⚡ Každá ušetřená desetinka sekundy = bonusový bod', '⚡ Every tenth of a second you save = a bonus point'),
+            ...(cfg.switching
+              ? [tr('🔀 Pozor: když svítí „SLOVO“, klepni na barvu, kterou slovo říká', '🔀 Watch out: when WORD shows, tap the colour the word names')]
+              : []),
+            tr(`Pro postup potřebuješ ${PASS} z ${TRIALS}`, `You need ${PASS} of ${TRIALS} to move on`),
           ]}
           onStart={start}
         />
@@ -152,8 +162,9 @@ export function StroopGame({ user }: { user: string }) {
           level={run.level}
           livesLeft={run.lives}
           rows={[
-            ['Správně', `${result.correct} / ${TRIALS} (limit ${PASS})`],
-            ['Průměrná reakce', result.avgRt ? `${Math.round(result.avgRt)} ms` : '–'],
+            [tr('Správně', 'Correct'), `${result.correct} / ${TRIALS} (limit ${PASS})`],
+            [tr('Průměrná reakce', 'Average reaction'), result.avgRt ? `${Math.round(result.avgRt)} ms` : '–'],
+            [tr('⚡ Rychlostní bonus', '⚡ Speed bonus'), `+${result.speed}`],
           ]}
           gained={result.gained}
           onNext={onNext}
@@ -173,19 +184,19 @@ export function StroopGame({ user }: { user: string }) {
                   trial.rule === 'ink' ? 'bg-white/10 text-slate-200' : 'bg-fuchsia-500 text-white'
                 }`}
               >
-                {trial.rule === 'ink' ? 'BARVA' : 'SLOVO'}
+                {trial.rule === 'ink' ? tr('BARVA', 'COLOUR') : tr('SLOVO', 'WORD')}
               </div>
               <div
                 key={count}
                 className="text-[clamp(2.5rem,13vw,5rem)] font-black tracking-tight animate-pop-in"
                 style={{ color: COLORS[trial.ink].hex }}
               >
-                {COLORS[trial.word].word}
+                {tr.pick(COLORS[trial.word].word)}
               </div>
               <div className="h-6 text-sm font-bold">
                 {feedback === 'ok' && <span className="text-emerald-400">✓</span>}
-                {feedback === 'bad' && <span className="text-rose-400">Špatně</span>}
-                {feedback === 'slow' && <span className="text-rose-400">Pozdě</span>}
+                {feedback === 'bad' && <span className="text-rose-400">{tr('Špatně', 'Wrong')}</span>}
+                {feedback === 'slow' && <span className="text-rose-400">{tr('Pozdě', 'Too late')}</span>}
               </div>
             </div>
             <div className={`grid gap-3 ${cfg.colors === 4 ? 'grid-cols-2' : 'grid-cols-3'}`}>
@@ -193,7 +204,7 @@ export function StroopGame({ user }: { user: string }) {
                 <button
                   key={c}
                   type="button"
-                  aria-label={COLORS[c].word.toLowerCase()}
+                  aria-label={tr.pick(COLORS[c].word).toLowerCase()}
                   onPointerDown={(e) => {
                     e.preventDefault();
                     answer(c);

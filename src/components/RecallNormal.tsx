@@ -1,3 +1,4 @@
+import { useT } from '../core/i18n';
 import type { Item } from '../types/game';
 import { ItemCard } from './ItemCard';
 import { TimerBar } from './TimerBar';
@@ -25,14 +26,16 @@ export function RecallNormal({
   const expired = timeLeftMs <= 0;
   const full = selectedIds.length >= limit;
   const selected = new Set(selectedIds);
+  const t = useT();
 
   return (
     <div className="flex flex-1 flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-white sm:text-3xl">Which items did you see?</h2>
+          <h2 className="text-2xl font-bold text-white sm:text-3xl">{t('Které předměty jsi viděl?', 'Which items did you see?')}</h2>
           <p className="mt-1 text-slate-400">
-            Pick up to <strong className="text-white">{limit}</strong>. Some of these are decoys.
+            {t('Vyber až', 'Pick up to')} <strong className="text-white">{limit}</strong>.{' '}
+            {t('Některé jsou návnady.', 'Some of these are decoys.')}
           </p>
         </div>
         <div
@@ -45,7 +48,7 @@ export function RecallNormal({
         </div>
       </div>
 
-      <TimerBar remainingMs={timeLeftMs} totalMs={phaseTotalMs} label="Recall" />
+      <TimerBar remainingMs={timeLeftMs} totalMs={phaseTotalMs} label={t('Vybavování', 'Recall')} />
 
       <Panel>
         <div className={`grid gap-2.5 sm:gap-3 ${gridColsFor(candidates.length)}`}>
@@ -66,14 +69,14 @@ export function RecallNormal({
         </div>
         {full && (
           <p className="mt-4 text-center text-sm text-emerald-300 animate-fade-up">
-            All slots used — deselect one to change your mind, or submit.
+            {t('Všechna místa jsou plná. Odznač jeden, nebo odešli.', 'All slots used — deselect one to change your mind, or submit.')}
           </p>
         )}
       </Panel>
 
       <div className="sticky bottom-4 z-20 flex justify-center">
         <Button onClick={onSubmit} disabled={expired} className="min-w-56 py-4 text-lg">
-          Submit answers ✓
+          {t('Odeslat odpovědi ✓', 'Submit answers ✓')}
         </Button>
       </div>
     </div>

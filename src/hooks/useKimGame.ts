@@ -1,3 +1,4 @@
+import { OnlineRun } from '../core/scores';
 import { markPlayedToday } from '../core/streak';
 import { useEffect, useReducer, useState } from 'react';
 import {
@@ -111,7 +112,7 @@ function finishRound(state: GameState, now: number, timedOut: boolean): GameStat
   const missedIds = targetIds.filter((id) => !pickedSet.has(id));
   const recallTimeMs = Math.min(cfg.recallMs, Math.max(0, now - state.phaseStartedAt));
   const accuracy = targetIds.length ? correctIds.length / targetIds.length : 0;
-  const score = calculateScore(correctIds.length, state.difficulty, recallTimeMs);
+  const score = calculateScore(correctIds.length, targetIds.length, state.difficulty, recallTimeMs);
 
   const result: RoundResult = {
     ...score,
@@ -283,10 +284,15 @@ export function useKimGame() {
 
   // Persist the run to the leaderboard after every round (idempotent upsert by run id).
   const { phase, lastResult, run, player, difficulty } = state;
+  const [online] = useState(() => new OnlineRun('kim'));
+  useEffect(() => {
+    if (run.runId) online.begin();
+  }, [online, run.runId]);
   useEffect(() => {
     if (phase !== 'results' || !lastResult) return;
     markPlayedToday();
     if (run.totalScore <= 0) return;
+    online.report(run.totalScore, run.roundsPlayed);
     setLeaderboard(
       storage.upsertLeaderboardEntry({
         id: run.runId,
@@ -298,7 +304,7 @@ export function useKimGame() {
         date: new Date().toISOString(),
       }),
     );
-  }, [phase, lastResult, run, player, difficulty]);
+  }, [phase, lastResult, run, player, difficulty, online]);
 
   const effectiveNow = Math.max(now, state.phaseStartedAt);
   const timeLeftMs = state.phaseEndsAt === null ? 0 : Math.max(0, state.phaseEndsAt - effectiveNow);

@@ -1,3 +1,5 @@
+import { useT } from '../core/i18n';
+import { fmt } from '../screens/kit';
 import { useKimGame } from '../hooks/useKimGame';
 import { MemorizeScreen } from './MemorizeScreen';
 import { RecallHard } from './RecallHard';
@@ -34,6 +36,7 @@ function Backdrop() {
 export default function KimGameApp() {
   const { state, config, timeLeftMs, phaseTotalMs, leaderboard, itemsById, nextRoundItemCount, actions } =
     useKimGame();
+  const t = useT();
 
   const isStage = state.phase === 'ready' || state.phase === 'memorize' || state.phase === 'covering';
   // Screens that share a key keep their DOM (so the curtain can animate across phases).
@@ -58,26 +61,28 @@ export default function KimGameApp() {
             <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="emoji grid h-10 w-10 place-items-center rounded-xl bg-linear-to-br from-violet-500 to-fuchsia-600 text-xl shadow-lg">
-                  🧠
+                  📸
                 </div>
                 <div className="leading-tight">
-                  <div className="text-xs text-slate-400">Kim&apos;s Game</div>
+                  <div className="text-xs text-slate-400">{t('Fotopaměť', 'Snapshot')}</div>
                   <div className="font-semibold text-white">{state.player}</div>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Pill className={`bg-linear-to-r text-white ring-0 ${config.accent}`}>
-                  {config.icon} {config.label}
+                  {config.icon} {t.pick(config.label)}
                 </Pill>
-                <Pill>Round {state.round}</Pill>
-                <Pill>{state.targets.length} items</Pill>
-                <Pill>⭐ {state.run.totalScore.toLocaleString()}</Pill>
+                <Pill>{t('Kolo', 'Round')} {state.round}</Pill>
+                <Pill>
+                  {state.targets.length} {t('předmětů', 'items')}
+                </Pill>
+                <Pill>⭐ {fmt(state.run.totalScore)}</Pill>
                 <button
                   type="button"
                   onClick={actions.backToMenu}
                   className="rounded-full px-3 py-1 text-xs font-semibold text-slate-400 transition hover:bg-white/10 hover:text-white"
                 >
-                  ✕ Quit
+                  ✕ {t('Ukončit', 'Quit')}
                 </button>
               </div>
             </header>

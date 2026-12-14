@@ -1,3 +1,5 @@
+import { useT } from '../core/i18n';
+import { itemName } from '../data/items';
 import type { CSSProperties } from 'react';
 import type { Item } from '../types/game';
 
@@ -43,6 +45,8 @@ const NAME_SIZE: Record<CardSize, string> = {
 
 export function ItemCard({ item, state = 'idle', size = 'md', index = 0, disabled, onClick }: ItemCardProps) {
   const badge = BADGE[state];
+  const t = useT();
+  const name = itemName(item, t.lang);
   const style: CSSProperties = { animationDelay: `${Math.min(index, 30) * 25}ms` };
 
   const className = [
@@ -69,7 +73,7 @@ export function ItemCard({ item, state = 'idle', size = 'md', index = 0, disable
       <span
         className={`relative max-w-full truncate px-1 font-semibold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)] ${NAME_SIZE[size]}`}
       >
-        {item.name}
+        {name}
       </span>
       {badge && (
         <span
@@ -91,7 +95,7 @@ export function ItemCard({ item, state = 'idle', size = 'md', index = 0, disable
         onClick={onClick}
         disabled={disabled}
         aria-pressed={state === 'selected'}
-        aria-label={item.name}
+        aria-label={name}
       >
         {content}
       </button>
@@ -99,7 +103,7 @@ export function ItemCard({ item, state = 'idle', size = 'md', index = 0, disable
   }
 
   return (
-    <div className={className} style={style} aria-label={item.name} role="img">
+    <div className={className} style={style} aria-label={name} role="img">
       {content}
     </div>
   );

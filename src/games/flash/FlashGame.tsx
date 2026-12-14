@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GameOver, HUD, PlaySurface } from '../common';
-import { Hearts, LevelIntro, LevelResult, multiplier, rnd, shuffled, useRun } from '../run';
+import { useT } from '../../core/i18n';
+import { Hearts, LevelIntro, LevelResult, multiplier, rnd, shuffled, speedBonus, useRun } from '../run';
 
 type Phase = 'intro' | 'fix' | 'stim' | 'mask' | 'q1' | 'q2' | 'feedback' | 'result';
 
@@ -46,8 +47,10 @@ export function FlashGame({ user }: { user: string }) {
   const [n, setN] = useState(0);
   const [centerAns, setCenterAns] = useState<number | null>(null);
   const [lastOk, setLastOk] = useState<{ center: boolean; dir: boolean } | null>(null);
-  const tally = useRef({ both: 0, partial: 0 });
-  const [result, setResult] = useState({ both: 0, partial: 0, passed: false, gained: 0 });
+  const tally = useRef({ both: 0, partial: 0, speed: 0 });
+  const [result, setResult] = useState({ both: 0, partial: 0, speed: 0, passed: false, gained: 0 });
+  const askedAt = useRef(0);
+  const tr = useT();
 
   const begin = (i: number) => {
     setN(i);
@@ -58,7 +61,7 @@ export function FlashGame({ user }: { user: string }) {
   };
 
   const start = () => {
-    tally.current = { both: 0, partial: 0 };
+    tally.current = { both: 0, partial: 0, speed: 0 };
     begin(0);
   };
 
@@ -71,14 +74,21 @@ export function FlashGame({ user }: { user: string }) {
     };
     const step = next[phase];
     if (!step) return;
-    const id = window.setTimeout(() => setPhase(step[0]), step[1]);
+    const id = window.setTimeout(() => {
+      if (step[0] === 'q1') askedAt.current = performance.now();
+      setPhase(step[0]);
+    }, step[1]);
     return () => window.clearTimeout(id);
   }, [phase, cfg.displayMs]);
 
   const chooseDir = (d: number) => {
     if (phase !== 'q2' || !trial) return;
     const ok = { center: centerAns === trial.center, dir: d === trial.dir };
-    if (ok.center && ok.dir) tally.current.both += 1;
+    if (ok.center && ok.dir) {
+      tally.current.both += 1;
+      // Speed bonus: up to 15 when both answers come within 4 s.
+      tally.current.speed += speedBonus(performance.now() - askedAt.current, 4000, 15);
+    }
     else if (ok.center || ok.dir) tally.current.partial += 1;
     setLastOk(ok);
     setPhase('feedback');
@@ -87,9 +97,10 @@ export function FlashGame({ user }: { user: string }) {
       else {
         const t = tally.current;
         const passed = t.both >= PASS;
-        const gained = Math.round((t.both * 40 + t.partial * 10) * multiplier(run.level));
+        const speed = passed ? t.speed : 0;
+        const gained = Math.round((t.both * 40 + t.partial * 10 + speed) * multiplier(run.level));
         run.addScore(gained);
-        setResult({ ...t, passed, gained });
+        setResult({ ...t, speed, passed, gained });
         setPhase('result');
       }
     }, 900);
@@ -110,7 +121,7 @@ export function FlashGame({ user }: { user: string }) {
       {run.over ? (
         <GameOver
           game="flash"
-          title="💔 Došly životy"
+          title={tr('💔 Došly životy', '💔 Out of lives')}
           score={run.score}
           level={run.level}
           previousBest={run.prevBest}
@@ -124,13 +135,17 @@ export function FlashGame({ user }: { user: string }) {
           level={run.level}
           title={
             <>
-              Záblesk na <span className="text-amber-400">{cfg.displayMs} ms</span>
+              {tr('Záblesk na', 'Flash for')} <span className="text-amber-400">{cfg.displayMs} ms</span>
             </>
           }
           lines={[
-            'Dívej se doprostřed. Zapamatuj si auto uprostřed a kde se objevilo auto na okraji.',
-            ...(cfg.distractors ? [`🔺 ${cfg.distractors} rušivých trojúhelníků`] : []),
-            `Pro postup potřebuješ ${PASS} z ${TRIALS} úplně správně`,
+            tr(
+              'Dívej se doprostřed. Zapamatuj si auto uprostřed a kde se objevilo auto na okraji.',
+              'Look at the centre. Remember the vehicle in the middle and where the car at the edge appeared.',
+            ),
+            ...(cfg.distractors ? [tr(`🔺 ${cfg.distractors} rušivých trojúhelníků`, `🔺 ${cfg.distractors} distracting triangles`)] : []),
+            tr('⚡ Rychlá odpověď = bonus', '⚡ Quick answers = bonus'),
+            tr(`Pro postup potřebuješ ${PASS} z ${TRIALS} úplně správně`, `You need ${PASS} of ${TRIALS} fully correct to move on`),
           ]}
           onStart={start}
         />
@@ -140,9 +155,10 @@ export function FlashGame({ user }: { user: string }) {
           level={run.level}
           livesLeft={run.lives}
           rows={[
-            ['Úplně správně', `${result.both} / ${TRIALS} (limit ${PASS})`],
-            ['Napůl správně', String(result.partial)],
-            ['Doba záblesku', `${cfg.displayMs} ms`],
+            [tr('Úplně správně', 'Fully correct'), `${result.both} / ${TRIALS} (limit ${PASS})`],
+            [tr('Napůl správně', 'Half correct'), String(result.partial)],
+            [tr('Doba záblesku', 'Flash time'), `${cfg.displayMs} ms`],
+            ...(result.passed ? ([[tr('⚡ Rychlostní bonus', '⚡ Speed bonus'), `+${result.speed}`]] as [string, string][]) : []),
           ]}
           gained={result.gained}
           onNext={onNext}
@@ -156,11 +172,13 @@ export function FlashGame({ user }: { user: string }) {
                 {n + 1} / {TRIALS}
               </div>
               <div className="mt-1 h-8 text-xl font-black">
-                {phase === 'q1' && 'Co bylo uprostřed?'}
-                {phase === 'q2' && 'Kde bylo auto na okraji?'}
+                {phase === 'q1' && tr('Co bylo uprostřed?', 'What was in the centre?')}
+                {phase === 'q2' && tr('Kde bylo auto na okraji?', 'Where was the car at the edge?')}
                 {phase === 'feedback' && lastOk && (
                   <span className={lastOk.center && lastOk.dir ? 'text-emerald-400' : 'text-rose-400'}>
-                    {lastOk.center && lastOk.dir ? 'Výborně ✓' : `${lastOk.center ? '✓' : '✗'} střed · ${lastOk.dir ? '✓' : '✗'} okraj`}
+                    {lastOk.center && lastOk.dir
+                      ? tr('Výborně ✓', 'Great ✓')
+                      : `${lastOk.center ? '✓' : '✗'} ${tr('střed', 'centre')} · ${lastOk.dir ? '✓' : '✗'} ${tr('okraj', 'edge')}`}
                   </span>
                 )}
               </div>
@@ -214,7 +232,7 @@ export function FlashGame({ user }: { user: string }) {
                       <button
                         key={d}
                         type="button"
-                        aria-label={`Pozice ${d + 1}`}
+                        aria-label={`${tr('Pozice', 'Position')} ${d + 1}`}
                         onPointerDown={(e) => {
                           e.preventDefault();
                           chooseDir(d);

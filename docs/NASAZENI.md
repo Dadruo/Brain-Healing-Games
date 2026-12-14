@@ -1,63 +1,64 @@
-# Nasazení online žebříčku (Google Sheets + Apps Script)
-
-> ⚠️ **Odloženo.** Hry se teď ukládají jen lokálně. Skript v `apps-script/` je první verze pro starou hru
-> a před nasazením ho upravíme pro účty a nové hry. Tento návod pak aktualizujeme.
+# Nasazení online databáze (Google Sheets + Apps Script)
 
 Web běží na GitHub Pages a **nemá žádné klíče**. Mezi webem a tabulkou stojí
-Google Apps Script, který běží pod tvým účtem, každý výsledek kontroluje a teprve
-pak ho zapíše. Tabulka zůstává soukromá. Celé to zabere asi 10 minut.
+Google Apps Script, který běží pod tvým účtem, každý požadavek kontroluje a teprve
+pak zapisuje. Tabulka zůstává soukromá. Celé to zabere asi 10 minut.
+
+Skript (verze 2) obsluhuje **účty** (registrace, přihlášení) a **skóre všech 7 her**,
+takže se dá hrát pod stejným účtem na telefonu i na počítači.
 
 ## 1. Tabulka a skript
 
-1. Na <https://sheets.new> založ novou tabulku, pojmenuj ji např. `Brain Games – žebříček`.
-   **Nesdílej ji s nikým.** (Listy `sprint_25`, `sprint_40`, `sprint_60` si skript vytvoří sám.)
-2. V tabulce otevři **Rozšíření → Apps Script**.
+1. Na <https://sheets.new> založ novou tabulku, např. `Brain Healing Games – DB`.
+   **Nesdílej ji s nikým.** Listy `users` a `scores` si skript vytvoří sám.
+2. V tabulce otevři **Extensions → Apps Script** (česky *Rozšíření → Apps Script*).
 3. Smaž obsah `Code.gs` a vlož tam celý soubor [`apps-script/Code.gs`](../apps-script/Code.gs).
-4. (Volitelné) V **Nastavení projektu** (ozubené kolo) zapni „Zobrazovat soubor manifestu
-   appsscript.json“ a vlož obsah [`apps-script/appsscript.json`](../apps-script/appsscript.json).
-5. Ulož (Ctrl+S).
+4. Ulož (Ctrl+S).
 
 ## 2. Nasazení jako webová aplikace
 
-1. Vpravo nahoře **Nasadit → Nové nasazení**.
-2. Typ: **Webová aplikace**.
-3. **Spustit jako:** *Já* (tvůj účet). **Kdo má přístup:** *Kdokoli*.
-   - „Kdokoli“ znamená, že kdokoli může *zavolat API* – ne že vidí tabulku.
-     Tabulku čte a zapisuje jen skript, a ten pustí dovnitř jen zkontrolovaný výsledek.
-4. Klikni **Nasadit**, povol oprávnění (Google ukáže varování „neověřená aplikace“ –
-   je to tvůj vlastní skript: *Rozšířené → Přejít na…*).
-5. Zkopíruj **URL webové aplikace** (končí na `/exec`).
+1. Vpravo nahoře **Deploy → New deployment**, ozubené kolo → **Web app**.
+2. **Execute as:** *Me*. **Who has access:** *Anyone*.
+   - „Anyone“ znamená, že kdokoli může *zavolat API*, ne že vidí tabulku.
+     Tabulku čte a zapisuje jen skript.
+3. **Deploy** → **Authorize access** → vyber účet → *Advanced → Go to … (unsafe)* → **Allow**.
+   (Varování „neověřená aplikace“ je normální, je to tvůj vlastní skript.)
+4. Zkopíruj **Web app URL** (končí na `/exec`).
 
-Test: otevři tu URL v prohlížeči. Musí se ukázat `{"ok":true,"service":"brain-healing-games"}`.
+Test: otevři URL v prohlížeči. Musí se ukázat
+`{"ok":true,"service":"brain-healing-games","version":2}`.
 
 ## 3. Propojení s webem
 
-1. Na GitHubu v repu: **Settings → Secrets and variables → Actions → záložka Variables → New repository variable**.
-2. Název: `LEADERBOARD_URL`, hodnota: URL z kroku 2.5.
-   (Je to proměnná, ne secret – URL je stejně veřejná, protože ji volá prohlížeč.)
+1. Na GitHubu: **Settings → Secrets and variables → Actions → Variables → New repository variable**
+   ([přímý odkaz](https://github.com/Dadruo/Brain-Healing-Games/settings/variables/actions)).
+2. Název `LEADERBOARD_URL`, hodnota URL z kroku 2.4.
+   (Proměnná, ne secret: URL je veřejná, volá ji každý prohlížeč.)
 3. **Settings → Pages → Source: GitHub Actions** (pokud ještě není).
-4. Spusť nasazení: **Actions → Deploy to GitHub Pages → Run workflow** (nebo stačí merge do `main`).
+4. Spusť nasazení: merge do `main`, nebo **Actions → Deploy to GitHub Pages → Run workflow**.
 
-Na hlavní stránce dole pak uvidíš „Online žebříček je zapnutý“.
+Na hlavní stránce pak u žebříčku uvidíš „· online“.
 
 Lokálně: zkopíruj `.env.example` na `.env.local`, vlož URL a spusť `npm run dev`.
 
 ## Úprava skriptu později
 
-Po každé změně `Code.gs`: **Nasadit → Spravovat nasazení → (tužka) → Verze: Nová verze → Nasadit**.
+Po každé změně `Code.gs`: **Deploy → Manage deployments → (tužka) → Version: New version → Deploy**.
 URL zůstane stejná.
 
-## Co je chráněno a co ne (upřímně)
+## Co je chráněno
 
 | Hrozba | Ochrana |
 |---|---|
-| Únik dat z tabulky | Tabulka není sdílená, web nemá klíče. Ukládá se jen přezdívka, skóre, čas a počet chyb – žádné e-maily ani hesla, takže i v nejhorším případě není co ukrást. |
-| Vložení vzorce / HTML do tabulky přes přezdívku | Přezdívka musí začínat písmenem/číslicí, povolené jsou jen písmena, číslice, mezera, `_ . -`. Sloupec je formátovaný jako text. Web vše vykresluje jako text (React escapuje). |
-| Podvržený čas („dohrál jsem za 1 s“) | Jednorázový token od serveru; server ví, kdy hra začala, a odmítne čas kratší, než skutečně uběhl (tolerance 4 s). Každé klepnutí musí mít lidsky možný odstup (≥ 90 ms). Token nejde použít dvakrát. |
-| Zahlcení API | Globální limit požadavků za minutu, omezená velikost požadavku, zámek při zápisu. |
+| Únik dat z tabulky | Tabulka není sdílená a web nemá klíče. Ukládá se jen přezdívka, solený hash a skóre. |
+| Únik hesel | Heslo neopustí prohlížeč: ten z něj udělá PBKDF2 (150 000 kol). Server to ještě osolí náhodnou solí a zahashuje HMAC-SHA256 s tajným „pepřem“, který je jen ve skriptu. V tabulce tedy není nic, z čeho by šlo heslo zjistit. |
+| Hádání hesla | Po 5 špatných pokusech se účet na 15 minut zamkne. Porovnání v konstantním čase. |
+| Podvržení cizího účtu | Po přihlášení dostane prohlížeč token podepsaný HMAC (platí 30 dní). Bez něj nejde nic zapsat. |
+| Vymyšlené skóre | Server si pamatuje, kdy hra začala, a odmítne skóre, které by nešlo stihnout (minimální čas na level) nebo je nereálně vysoké. Každá hra se počítá jen jednou (nejlepší výsledek běhu). |
+| Vzorce / HTML v přezdívce | Přezdívka smí obsahovat jen písmena, číslice a `_ . -` a musí začínat písmenem nebo číslicí. Web vše vykresluje jako text. |
+| Zahlcení API | Limity požadavků za minutu, omezená velikost požadavku, zámek při zápisu. |
 | Cizí skript na webu (XSS) | Content-Security-Policy: smí běžet jen naše skripty a web smí mluvit jen s Google Apps Script. |
 
-**Limit:** hra běží v prohlížeči hráče, takže 100% ochrana proti podvádění u žádné
-webové hry neexistuje. Zkušený člověk může napsat bota, který klepá „lidsky“.
-Ochrana výše odfiltruje všechny jednoduché podvody; podezřelé řádky můžeš
-v tabulce kdykoli ručně smazat.
+**Upřímně:** hra běží v prohlížeči hráče, takže 100% ochrana proti podvádění u žádné
+webové hry neexistuje. Kontroly výše odfiltrují jednoduché podvody. Podezřelé řádky
+můžeš v listu `scores` kdykoli smazat.

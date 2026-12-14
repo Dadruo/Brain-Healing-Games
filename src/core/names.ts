@@ -15,8 +15,18 @@ function randInt(max: number): number {
   return a[0] % max;
 }
 
-export function randomUsername(): string {
-  return `${ADJ[randInt(ADJ.length)]}${NOUN[randInt(NOUN.length)]}${10 + randInt(90)}`;
+const ADJ_EN = [
+  'Swift', 'Clever', 'Silent', 'Golden', 'Wild', 'Sharp', 'Nimble', 'Night', 'Frozen', 'Blazing',
+  'Lightning', 'Brave', 'Misty', 'Starry', 'Keen', 'Quick', 'Forest', 'Lunar', 'Crafty', 'Neon',
+];
+const NOUN_EN = [
+  'Falcon', 'Lynx', 'Wolf', 'Eagle', 'Beaver', 'Badger', 'Dolphin', 'Lion', 'Tiger', 'Owl',
+  'Cheetah', 'Hawk', 'Bear', 'Raven', 'Panther', 'Fox', 'Dragon', 'Cat', 'Bat', 'Mustang',
+];
+
+export function randomUsername(lang: 'cs' | 'en' = 'cs'): string {
+  const [adj, noun] = lang === 'cs' ? [ADJ, NOUN] : [ADJ_EN, NOUN_EN];
+  return `${adj[randInt(adj.length)]}${noun[randInt(noun.length)]}${10 + randInt(90)}`;
 }
 
 const SETS = ['ABCDEFGHJKLMNPQRSTUVWXYZ', 'abcdefghijkmnopqrstuvwxyz', '23456789', '!@#$%&*?+-='];

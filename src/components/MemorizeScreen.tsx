@@ -1,3 +1,4 @@
+import { useT } from '../core/i18n';
 import type { DifficultyConfig, GamePhase, Item } from '../types/game';
 import { ItemCard } from './ItemCard';
 import { TimerBar } from './TimerBar';
@@ -20,21 +21,29 @@ export function MemorizeScreen({ phase, items, config, timeLeftMs, phaseTotalMs 
   const ready = phase === 'ready';
   const covered = phase === 'covering';
   const countdown = Math.max(1, Math.ceil(timeLeftMs / 1000));
+  const t = useT();
 
   return (
     <div className="flex flex-1 flex-col gap-5">
       <div className="text-center">
         <h2 className="text-2xl font-bold text-white sm:text-3xl">
-          {ready ? 'Get ready…' : covered ? 'Covered!' : `Memorize ${items.length} items`}
+          {ready
+            ? t('Připrav se…', 'Get ready…')
+            : covered
+              ? t('Zakryto!', 'Covered!')
+              : t(`Zapamatuj si ${items.length} předmětů`, `Memorize ${items.length} items`)}
         </h2>
         <p className="mt-1 text-slate-400">
           {ready
-            ? `${items.length} items · ${config.exposureMs / 1000} seconds to look`
+            ? t(
+                `${items.length} předmětů · ${config.exposureMs / 1000} s na prohlédnutí`,
+                `${items.length} items · ${config.exposureMs / 1000} seconds to look`,
+              )
             : covered
-              ? 'Hold them in your mind…'
-              : config.label === 'Hard'
-                ? 'Snapshot it — you will need to type their names.'
-                : 'Look at each item and its place in the grid.'}
+              ? t('Drž je v hlavě…', 'Hold them in your mind…')
+              : config.multiplier > 1
+                ? t('Vyfoť si je očima, budeš psát jejich názvy.', 'Snapshot it — you will need to type their names.')
+                : t('Prohlédni si každý předmět a jeho místo v mřížce.', 'Look at each item and its place in the grid.')}
         </p>
       </div>
 
@@ -42,7 +51,7 @@ export function MemorizeScreen({ phase, items, config, timeLeftMs, phaseTotalMs 
         <TimerBar
           remainingMs={covered ? 0 : timeLeftMs}
           totalMs={covered ? 1 : phaseTotalMs}
-          label={covered ? "Time's up" : 'Exposure'}
+          label={covered ? t('Čas vypršel', "Time's up") : t('Prohlížení', 'Exposure')}
         />
       )}
 
@@ -56,7 +65,7 @@ export function MemorizeScreen({ phase, items, config, timeLeftMs, phaseTotalMs 
               >
                 {countdown}
               </div>
-              <p className="mt-2 text-slate-400">Focus your eyes on the board</p>
+              <p className="mt-2 text-slate-400">{t('Zaměř oči na hrací plochu', 'Focus your eyes on the board')}</p>
             </div>
           </div>
         ) : (
@@ -78,7 +87,7 @@ export function MemorizeScreen({ phase, items, config, timeLeftMs, phaseTotalMs 
           style={CURTAIN_STRIPES}
         >
           <span className="emoji text-7xl drop-shadow-lg">🙈</span>
-          <p className="mt-3 text-xl font-bold text-white drop-shadow">No peeking!</p>
+          <p className="mt-3 text-xl font-bold text-white drop-shadow">{t('Žádné koukání!', 'No peeking!')}</p>
           <span className="absolute inset-x-0 bottom-0 h-3 bg-[radial-gradient(circle_at_12px_0,transparent_10px,rgba(0,0,0,0.25)_11px)] bg-[length:24px_12px]" />
         </div>
       </Panel>
